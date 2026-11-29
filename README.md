@@ -1,3 +1,74 @@
+# Vesktop for SteamOS (gamepad UI)
+
+A fork of [Vesktop](https://github.com/Vencord/Vesktop) that adds a **controller-first interface for Discord**, built
+for SteamOS / Bazzite **Game Mode**, Steam Big Picture and living-room PCs: everything works with a gamepad, on a TV,
+without a mouse or keyboard.
+
+It is not a skin. It is a separate interface with its own navigation and look, running on top of Discord's
+unmodified web client: Discord stays loaded underneath as the engine (connection, voice, messages, notifications) and
+the gamepad UI reads its data and calls its actions. Anything the gamepad UI doesn't cover is one button combo away:
+**View + Menu** (or **F9**) switches to the classic Discord UI and back.
+
+## What works
+
+| Area           | In the gamepad UI                                                                                                                                                |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in        | Own screen: QR code to scan with your phone (no typing), or email/password and 2FA with the Steam keyboard. Captchas are solved with a controller-driven pointer |
+| Servers & chat | Server rail, channels, DMs, unread markers, messages with replies, embeds, reactions, writing with the Steam keyboard                                            |
+| Voice          | The right panel shows the voice room (who is there and talking), join, mute, deafen, hang up                                                                     |
+| Screen sharing | In Game Mode it shares what is on screen (your game) through gamescope, with no window picker                                                                    |
+| Account        | Profile card, log out, Discord's own settings opened on top and driven with the controller                                                                       |
+| First launch   | Setup and error screens driven with the controller, full screen                                                                                                  |
+| TV             | Sized from the screen height; on 4K screens Discord's own screens are zoomed to look like 1080p                                                                  |
+
+Spanish and English. In Game Mode (or with `--gamepad-ui`) the gamepad UI starts on its own; it can be set to
+always/never in its settings.
+
+## Installing on SteamOS / Bazzite
+
+1. Build a Linux package (see [Building from Source](#building-from-source)), e.g. `pnpm package:dir`, and copy
+   `dist/linux-unpacked` to the machine.
+2. In Desktop Mode, add the `vesktop` binary to Steam as a non-Steam game (launch options: `--gamepad-ui` if you want
+   it forced on). Start it from Game Mode.
+3. For screen sharing in Game Mode, install the gamescope portal backend once, as your user (nothing goes to `/usr`,
+   desktop sessions are not affected):
+
+    ```sh
+    ./packaging/steamos/gamescope-screencast/install.sh          # install
+    ./packaging/steamos/gamescope-screencast/install.sh --remove # uninstall
+    ```
+
+## How it works
+
+```
+ Discord web client (hidden, untouched)  ◄──  engine/discord  ◄──  gamepad UI (React)  ◄──  controller / Steam Input
+        voice · messages · notifications       stores & actions       src/renderer/deck/ui      Gamepad API, keyboard
+```
+
+- **`src/renderer/deck/`**: the gamepad UI. It only talks to a `DeckEngine` interface; Discord is one implementation
+  (`engine/discord/`), a fake engine (`scripts/deckPreview/`) is another, used to develop the UI in a browser.
+- **`src/main/deck.ts`**: Game Mode detection, Steam keyboard, TV zoom, Chromium switches for gamescope.
+- **`packaging/steamos/gamescope-screencast/`**: a small xdg-desktop-portal ScreenCast backend. gamescope publishes its
+  output as a PipeWire stream (the one Steam uses for recording); the backend hands it to Discord through a GStreamer
+  bridge that protects gamescope from format renegotiations, which crash it with NVIDIA drivers.
+
+Full design notes, controls and how to keep up with upstream Vesktop: **[docs/gamepad-ui.md](docs/gamepad-ui.md)**.
+
+```sh
+pnpm deck:preview          # the gamepad UI with fake data, in a browser (?login=1 for the sign-in screen)
+pnpm start -- --gamepad-ui # against real Discord
+```
+
+## Known limitations
+
+- Screen sharing sends no game audio yet (needs `venmic`, built on Linux).
+- With NVIDIA, frames reach Chromium through shared memory instead of DMA-BUF, and video is encoded on the CPU.
+- Steam overlays (menu, keyboard) shown during a game are part of the shared screen: gamescope shares the whole output.
+- If gamescope's own capture stream ever fails, it stays off until Game Mode restarts; the UI says so.
+- No "Stream <game>" suggestion yet (game detection).
+
+---
+
 # Vesktop
 
 Vesktop is a custom Discord desktop app

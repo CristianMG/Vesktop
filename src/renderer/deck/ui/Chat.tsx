@@ -5,7 +5,14 @@
  */
 
 import { engine } from "../engine/engine";
-import { useChannel, useMessageListState, useMessages, useSelectedChannelId, useTypingUsers } from "../engine/hooks";
+import {
+    useChannel,
+    useMessageListState,
+    useMessages,
+    useSelectedChannelId,
+    useSelfVoice,
+    useTypingUsers
+} from "../engine/hooks";
 import type { DeckChannel, DeckMessage } from "../engine/types";
 import { t } from "../i18n";
 import { focusElement, forgetZone } from "../input/focus";
@@ -16,6 +23,7 @@ import { Focusable, useDeckActions } from "./Focusable";
 import { ChannelIcon } from "./icons";
 import { Layer } from "./Layer";
 import { DeckMessageView, messageImages } from "./Message";
+import { showVoiceRoom } from "./VoiceRoom";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👀"];
 const GROUP_WINDOW = 7 * 60 * 1000;
@@ -127,19 +135,30 @@ function Unsupported({ channel }: { channel: DeckChannel }) {
     );
 }
 
+/** Nothing open yet: say what to do, and offer the call in progress if there is one */
+function NoChannel() {
+    const { channelId: voiceId } = useSelfVoice();
+    const voiceChannel = useChannel(voiceId);
+    return (
+        <main className="vd-chat" data-vd-zone="messages" data-vd-left="channels">
+            <div className="vd-chat-empty">
+                <h2>{t("pickChannel")}</h2>
+                <p>{t("pickChannelHint")}</p>
+                {voiceChannel && (
+                    <Focusable className="vd-button" onActivate={() => showVoiceRoom(voiceChannel.id)} preferred>
+                        🔊 {t("backToCall", voiceChannel.name)}
+                    </Focusable>
+                )}
+            </div>
+        </main>
+    );
+}
+
 export function Chat({ handle }: { handle: React.MutableRefObject<ChatHandle | null> }) {
     const channelId = useSelectedChannelId();
     const channel = useChannel(channelId);
 
-    if (!channel) {
-        return (
-            <main className="vd-chat">
-                <div className="vd-chat-empty">
-                    <h2>{t("home")}</h2>
-                </div>
-            </main>
-        );
-    }
+    if (!channel) return <NoChannel />;
 
     if (!channel.hasChat) {
         return (

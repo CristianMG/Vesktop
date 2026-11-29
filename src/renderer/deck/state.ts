@@ -55,6 +55,8 @@ export const deckSettingsStore = createStore<Required<DeckSettings>>({ ...Defaul
 
 export type Hints = Partial<Record<DeckButton, string>>;
 
+export type DeckView = { kind: "chat" } | { kind: "voice"; channelId: string };
+
 export interface Toast {
     id: number;
     title: string;
@@ -74,8 +76,11 @@ export interface UiState {
     /** hints for the element that currently has focus */
     focusHints: Hints;
     toasts: Toast[];
-    /** the right-side screen currently open */
-    screen: "chat" | "voice" | "settings";
+    /**
+     * What the right panel shows. "chat" follows the channel open in the service (a text channel, or the text chat of
+     * a voice channel); "voice" is the room of a voice channel, ours alone (the service has no such page to open).
+     */
+    view: DeckView;
 }
 
 export const ui = createStore<UiState>({
@@ -85,7 +90,7 @@ export const ui = createStore<UiState>({
     controller: null,
     focusHints: {},
     toasts: [],
-    screen: "chat"
+    view: { kind: "chat" }
 });
 
 let toastId = 0;

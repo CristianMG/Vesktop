@@ -82,3 +82,14 @@ export function HangUpIcon() {
         </svg>
     );
 }
+
+export function ScreenIcon() {
+    return (
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
+            <path
+                fill="currentColor"
+                d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h2a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2h2v-2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm8 3.5-4 4h2.5V14h3v-2.5H16l-4-4Z"
+            />
+        </svg>
+    );
+}

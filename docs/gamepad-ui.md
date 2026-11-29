@@ -59,6 +59,13 @@ running on top of Discord's unmodified client.
   does the real work (`engine/discord/auth.ts`). A captcha shows as a Discord dialog driven by a controller pointer
   (`input/pointer.ts`, trusted clicks from the main process).
 - UI state lives in `data-vd-*` attributes on `<html>`, never in its classes: Discord rewrites `class` at will.
+- The right panel shows what is picked in the channel column: a text channel's chat, or a voice channel's room
+  (`ui/VoiceRoom.tsx`, ours alone: Discord has no such page). `ui.view` holds that choice; a channel opened elsewhere
+  (notification, link) takes the panel back to its chat.
+- Screen sharing in Game Mode: the engine starts Discord's web Go Live (desktop source from `getDisplayMedia`, then
+  `STREAM_START`). Under gamescope, `src/main/deck.ts` makes Chromium capture through the ScreenCast portal and skips
+  the desktop picker; `packaging/steamos/gamescope-screencast/` answers with gamescope's output through a GStreamer
+  bridge (gamescope 3.17 + NVIDIA crashes when a client renegotiates its stream's buffers).
 - First launch and startup errors (before the gamepad UI exists) are controller-driven too: `static/views/gamepad-nav.js`.
 
 ### Layers

@@ -192,7 +192,7 @@ const state = {
     guildId: "g1" as string | null,
     channelId: "c2" as string | null,
     lastByGuild: { g1: "c2" } as Record<string, string>,
-    voice: { channelId: "c5" as string | null, muted: false, deafened: false },
+    voice: { channelId: "c5" as string | null, muted: false, deafened: false, streaming: false },
     speaking: new Set(["3"]),
     unread: new Set(["c3", "c7", "dm2", "c9"]),
     mentions: { c3: 1, dm2: 2 } as Record<string, number>
@@ -456,6 +456,15 @@ export const mockEngine: DeckEngine = {
     toggleDeafen() {
         state.voice = { ...state.voice, deafened: !state.voice.deafened };
         emit("voice", "media");
+    },
+    async startScreenShare() {
+        state.voice = { ...state.voice, streaming: true };
+        emit("voice");
+        return true;
+    },
+    stopScreenShare() {
+        state.voice = { ...state.voice, streaming: false };
+        emit("voice");
     },
 
     onNotification(cb) {

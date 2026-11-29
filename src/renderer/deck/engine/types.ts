@@ -153,6 +153,8 @@ export interface SelfVoiceState {
     channelId: string | null;
     muted: boolean;
     deafened: boolean;
+    /** sharing the screen to the voice channel */
+    streaming: boolean;
 }
 
 /** An incoming message the engine decided is worth a notification (DM, mention…), following the service's rules */

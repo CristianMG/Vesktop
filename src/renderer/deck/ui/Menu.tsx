@@ -96,11 +96,13 @@ export function ProfileScreen({ onClose }: { onClose: () => void }) {
 export function MainMenu({
     onClose,
     onSettings,
-    onProfile
+    onProfile,
+    onVoiceRoom
 }: {
     onClose: () => void;
     onSettings: () => void;
     onProfile: () => void;
+    onVoiceRoom: (channelId: string) => void;
 }) {
     const { channelId, muted, deafened } = useSelfVoice();
     const env = ui.use(s => s.env);
@@ -125,6 +127,11 @@ export function MainMenu({
                 <Focusable className="vd-menu-item" onActivate={() => engine.toggleDeafen()}>
                     <HeadsetIcon off={deafened} /> {deafened ? t("undeafen") : t("deafen")}
                 </Focusable>
+                {channelId && (
+                    <Focusable className="vd-menu-item" onActivate={() => onVoiceRoom(channelId)}>
+                        🔊 {t("voiceRoom")}
+                    </Focusable>
+                )}
                 {channelId && (
                     <Focusable
                         className="vd-menu-item vd-danger"

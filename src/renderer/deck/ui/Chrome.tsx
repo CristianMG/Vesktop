@@ -4,14 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import {
-    useChannel,
-    useCurrentUser,
-    useGuild,
-    useSelectedChannelId,
-    useSelectedGuildId,
-    useSelfVoice
-} from "../engine/hooks";
+import { useChannel, useCurrentUser, useGuild, useSelectedChannelId, useSelfVoice } from "../engine/hooks";
 import { t } from "../i18n";
 import type { DeckButton } from "../input/gamepad";
 import { useEffect, useState } from "../react";
@@ -63,9 +56,14 @@ export function Battery() {
     );
 }
 
-export function TopBar() {
-    const guild = useGuild(useSelectedGuildId());
-    const channel = useChannel(useSelectedChannelId());
+export function TopBar({ browsing }: { browsing: string | null }) {
+    const view = ui.use(s => s.view);
+    const guild = useGuild(browsing);
+    const selected = useChannel(useSelectedChannelId());
+    const voiceChannel = useChannel(view.kind === "voice" ? view.channelId : null);
+    const shown = view.kind === "voice" ? voiceChannel : selected;
+    // the open channel only belongs in the breadcrumb of the server being browsed
+    const channel = shown && (shown.guildId ?? null) === browsing ? shown : null;
     const { channelId: voiceId, muted, deafened } = useSelfVoice();
     const me = useCurrentUser();
 

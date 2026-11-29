@@ -95,6 +95,10 @@ export interface DeckEngine {
     leaveVoice(): void;
     toggleMute(): void;
     toggleDeafen(): void;
+    /** share the screen to the voice channel you're in (the platform decides what is captured) */
+    /** resolves false when nothing could be captured (no source, or the user cancelled) */
+    startScreenShare(): Promise<boolean>;
+    stopScreenShare(): void;
 
     // ── events ──
     onNotification(cb: (n: DeckNotification) => void): () => void;

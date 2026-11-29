@@ -10,6 +10,7 @@ import type { DeckUser } from "../engine/types";
 import { t } from "../i18n";
 import { Focusable } from "./Focusable";
 import { HangUpIcon, HeadsetIcon, MicIcon } from "./icons";
+import { showVoiceRoom } from "./VoiceRoom";
 
 function Speaker({ user }: { user: DeckUser }) {
     const speaking = useSpeaking(user.id);
@@ -33,7 +34,12 @@ export function VoicePanel() {
 
     return (
         <section className="vd-voice-panel" data-vd-zone="voice">
-            <div className="vd-voice-info">
+            <Focusable
+                as="div"
+                className="vd-voice-info"
+                onActivate={() => showVoiceRoom(channelId)}
+                hints={{ A: t("voiceRoom") }}
+            >
                 <span className="vd-voice-state">{t("voiceConnected")}</span>
                 <span className="vd-ellipsis vd-voice-where">
                     {channel.name}
@@ -45,7 +51,7 @@ export function VoicePanel() {
                     ))}
                     {participants.length > 8 && <span className="vd-count">+{participants.length - 8}</span>}
                 </div>
-            </div>
+            </Focusable>
             <div className="vd-voice-buttons">
                 <Focusable
                     className="vd-icon-button"

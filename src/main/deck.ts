@@ -16,6 +16,30 @@ import { loadView } from "./vesktopStatic";
 const isGamescope = process.env.XDG_CURRENT_DESKTOP === "gamescope" || !!process.env.GAMESCOPE_WAYLAND_DISPLAY;
 const isSteam = !!process.env.SteamGameId || !!process.env.SteamAppId || !!process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH;
 
+/**
+ * gamescope (SteamOS / Bazzite Game Mode) needs a few things from Chromium, set before it starts its other processes:
+ *  - the GPU process crashes in its seccomp sandbox under Steam's runtime: no GPU sandbox
+ *  - screen sharing: gamescope publishes its output as a PipeWire stream, reachable through the ScreenCast portal
+ *    (packaging/steamos/gamescope-screencast). Chromium only uses PipeWire capture "under Wayland", so the capture
+ *    code is told it is, while the window itself stays on XWayland (Ozone has already picked X11 by now).
+ */
+function applyGamescopeSwitches() {
+    if (!isGamescope) return;
+    app.commandLine.appendSwitch("disable-gpu-sandbox");
+
+    process.env.XDG_SESSION_TYPE = "wayland";
+    process.env.WAYLAND_DISPLAY ??= process.env.GAMESCOPE_WAYLAND_DISPLAY || "gamescope-0";
+
+    const features = app.commandLine.getSwitchValue("enable-features").split(",").filter(Boolean);
+    if (!features.includes("WebRTCPipeWireCapturer")) features.push("WebRTCPipeWireCapturer");
+    app.commandLine.appendSwitch("enable-features", features.join(","));
+}
+
+applyGamescopeSwitches();
+
+/** Screen capture goes through the ScreenCast portal (one source, chosen there) rather than a list of windows */
+export const capturesThroughPortal = () => isGamescope;
+
 export const deckEnvironment: DeckEnvironment = {
     isGameMode: isDeckGameMode,
     isGamescope,

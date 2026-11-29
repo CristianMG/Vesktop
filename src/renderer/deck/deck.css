@@ -76,7 +76,8 @@ html[data-vd-overlay] [data-vd-foreign] :focus-visible {
     box-sizing: border-box;
 }
 
-#vd-root button {
+/* :where() keeps this reset at zero specificity, so component classes (.vd-icon-button…) always win */
+:where(#vd-root button) {
     font: inherit;
     color: inherit;
     background: none;
@@ -437,6 +438,8 @@ html[data-vd-overlay] [data-vd-foreign] :focus-visible {
 
 .vd-sidebar-scroll {
     flex: 1;
+    /* without it the list pushes the voice panel below the screen */
+    min-height: 0;
     overflow-y: auto;
     padding: calc(var(--vd-u) * 0.5);
     scrollbar-width: thin;
@@ -584,6 +587,7 @@ html[data-vd-overlay] [data-vd-foreign] :focus-visible {
 /* ───────────────────────────── voice panel ───────────────────────────── */
 
 .vd-voice-panel {
+    flex: none;
     border-top: 1px solid var(--vd-line);
     background: var(--vd-surface-2);
     padding: calc(var(--vd-u) * 0.6);
@@ -1962,4 +1966,164 @@ html[data-vd-overlay] [data-vd-foreign] :focus-visible {
 #vd-cursor[data-pressed]::before {
     transform: scale(0.7);
     background: rgb(88 101 242 / 70%);
+}
+
+/* ───────────────────────────── voice room ───────────────────────────── */
+
+.vd-voice-info.vd-focusable {
+    border-radius: var(--vd-radius-sm);
+    padding: 0.3em 0.4em;
+    margin: -0.3em -0.4em;
+}
+
+.vd-voice-room {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: radial-gradient(100% 60% at 50% 0%, rgb(35 165 90 / 10%), transparent 60%), var(--vd-surface);
+}
+
+.vd-voice-room .vd-voice-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    margin-left: auto;
+    font-size: 0.85em;
+}
+
+.vd-voice-room .vd-chat-empty p {
+    margin: 0;
+}
+
+.vd-voice-grid {
+    --cols: 4;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, calc(var(--vd-u) * 9)));
+    justify-content: center;
+    align-content: center;
+    gap: calc(var(--vd-u) * 1.2);
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.vd-voice-grid[data-count="1"] {
+    --cols: 1;
+}
+
+.vd-voice-grid[data-count="2"],
+.vd-voice-grid[data-count="4"] {
+    --cols: 2;
+}
+
+.vd-voice-grid[data-count="3"],
+.vd-voice-grid[data-count="5"],
+.vd-voice-grid[data-count="6"],
+.vd-voice-grid[data-count="9"] {
+    --cols: 3;
+}
+
+.vd-voice-tile {
+    display: grid;
+    justify-items: center;
+    gap: 0.6em;
+    padding: calc(var(--vd-u) * 1);
+    border-radius: var(--vd-radius);
+    background: var(--vd-surface-2);
+    transition: box-shadow 0.15s;
+}
+
+.vd-voice-tile-avatar {
+    position: relative;
+    width: calc(var(--vd-u) * 5.5);
+    height: calc(var(--vd-u) * 5.5);
+}
+
+.vd-voice-tile-avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    transition: box-shadow 0.12s;
+}
+
+.vd-voice-tile[data-speaking] .vd-voice-tile-avatar img {
+    box-shadow:
+        0 0 0 calc(var(--vd-u) * 0.22) var(--vd-success),
+        0 0 calc(var(--vd-u) * 1.2) rgb(35 165 90 / 55%);
+}
+
+.vd-voice-tile-flag {
+    position: absolute;
+    right: -0.2em;
+    bottom: -0.2em;
+    display: grid;
+    place-items: center;
+    width: 1.8em;
+    height: 1.8em;
+    border-radius: 50%;
+    background: var(--vd-bg);
+    color: var(--vd-danger);
+}
+
+.vd-voice-tile-flag svg {
+    width: 1.1em;
+    height: 1.1em;
+}
+
+.vd-voice-tile-name {
+    max-width: 100%;
+    font-weight: 600;
+}
+
+.vd-voice-controls {
+    display: flex;
+    justify-content: center;
+    gap: calc(var(--vd-u) * 0.8);
+    padding: calc(var(--vd-u) * 0.8);
+}
+
+.vd-voice-grid {
+    padding: calc(var(--vd-u) * 0.8);
+}
+
+.vd-voice-control.vd-success {
+    background: var(--vd-success);
+    color: #fff;
+}
+
+.vd-voice-control {
+    display: grid;
+    justify-items: center;
+    gap: 0.4em;
+    min-width: calc(var(--vd-u) * 6);
+    padding: calc(var(--vd-u) * 0.8) calc(var(--vd-u) * 1);
+    border-radius: var(--vd-radius);
+    background: var(--vd-elev);
+    font-weight: 600;
+    font-size: 0.9em;
+}
+
+.vd-voice-control svg,
+.vd-voice-control-glyph {
+    width: 1.6em;
+    height: 1.6em;
+    font-size: 1.3em;
+    line-height: 1.6em;
+    text-align: center;
+}
+
+.vd-voice-control[data-active] {
+    background: rgb(242 63 67 / 20%);
+    color: var(--vd-danger);
+}
+
+.vd-voice-control.vd-danger {
+    background: var(--vd-danger);
+    color: #fff;
+}
+
+.vd-voice-control[data-live] {
+    background: var(--vd-accent);
+    color: #fff;
 }

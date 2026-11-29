@@ -20,10 +20,12 @@ import {
 import type { DeckChannel, DeckVoiceParticipant } from "../engine/types";
 import { t } from "../i18n";
 import { focusZone } from "../input/focus";
+import { ui } from "../state";
 import { Focusable } from "./Focusable";
 import { ChannelIcon } from "./icons";
 import { Badge } from "./Rail";
 import { VoicePanel } from "./VoicePanel";
+import { showVoiceRoom } from "./VoiceRoom";
 
 interface SidebarProps {
     guildId: string | null;
@@ -31,6 +33,7 @@ interface SidebarProps {
 }
 
 export function openAndRead(root: () => HTMLElement, channelId: string) {
+    ui.set({ view: { kind: "chat" } });
     engine.openChannel(channelId);
     // wait for the chat to render, then jump into it. An empty channel has nothing to focus but the message box.
     setTimeout(() => {
@@ -65,24 +68,25 @@ function ChannelRow({ channel, selected, root }: { channel: DeckChannel; selecte
     const participants = useVoiceParticipants(voice ? channel.id : null);
     const muted = useChannelMuted(channel.id);
     const connected = voiceChannelId === channel.id;
+    const viewing = ui.use(s => s.view.kind === "voice" && s.view.channelId === channel.id);
 
     return (
         <>
             <Focusable
                 className="vd-channel"
-                selected={selected || connected}
-                preferred={selected}
+                selected={selected || viewing || connected}
+                preferred={selected || viewing}
                 data-muted={muted ? "" : undefined}
                 data-connected={connected ? "" : undefined}
                 onActivate={() => {
-                    if (!voice) openAndRead(root, channel.id);
-                    else if (!connected) engine.joinVoice(channel.id);
+                    if (!voice) return openAndRead(root, channel.id);
+                    // like a text channel opens its chat, a voice channel opens its room (and joins it)
+                    if (!connected) engine.joinVoice(channel.id);
+                    showVoiceRoom(channel.id);
                 }}
                 // voice channels have a text chat too
                 actions={voice ? { Y: () => openAndRead(root, channel.id) } : undefined}
-                hints={
-                    voice ? { A: connected ? t("voiceConnected") : t("join"), Y: t("textChannel") } : { A: t("open") }
-                }
+                hints={voice ? { A: connected ? t("voiceRoom") : t("join"), Y: t("textChannel") } : { A: t("open") }}
             >
                 <ChannelIcon kind={channel.kind} />
                 <span className="vd-ellipsis">{channel.name}</span>

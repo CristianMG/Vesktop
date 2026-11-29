@@ -10,10 +10,14 @@ import { desktopCapturer, session, Streams } from "electron";
 import type { StreamPick } from "renderer/components/ScreenSharePicker";
 import { IpcCommands, IpcEvents } from "shared/IpcEvents";
 
-import { IS_WAYLAND } from "./constants";
+import { IS_WAYLAND as IS_WAYLAND_SESSION } from "./constants";
+import { capturesThroughPortal } from "./deck";
 import { sendRendererCommand } from "./ipcCommands";
 import { handle } from "./utils/ipcWrappers";
 import { isDiscordUrl } from "./utils/isDiscordUrl";
+
+// gamescope captures through the portal like a Wayland session does (see deck.ts)
+const IS_WAYLAND = IS_WAYLAND_SESSION || capturesThroughPortal();
 
 const supportsLoopbackWithoutChrome = process.platform === "win32" && Number(release().split(".").pop()) >= 19045;
 
@@ -61,7 +65,9 @@ export function registerScreenShareHandler() {
 
         if (IS_WAYLAND) {
             const video = data[0];
-            if (video) {
+            // gamescope: the portal already picked the only source (the screen), and a desktop settings dialog has no
+            // place in Game Mode; the stream uses the saved quality
+            if (video && !capturesThroughPortal()) {
                 const stream = await sendRendererCommand<StreamPick>(IpcCommands.SCREEN_SHARE_PICKER, {
                     screens: [video],
                     skipPicker: true

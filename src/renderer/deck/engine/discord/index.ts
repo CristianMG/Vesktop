@@ -16,7 +16,7 @@
 
 import type { Channel, Message } from "@vencord/discord-types";
 import { sendMessage as vcSendMessage } from "@vencord/types/utils";
-import { findByPropsLazy, findStoreLazy, onceReady } from "@vencord/types/webpack";
+import { findByCodeLazy, findByPropsLazy, findStoreLazy, onceReady } from "@vencord/types/webpack";
 import {
     AuthenticationStore,
     ChannelActionCreators,
@@ -68,6 +68,11 @@ import { channelById, createMessageConverter, displayName, safe, toChannel, toGu
 const GuildReadStateStore = findStoreLazy("GuildReadStateStore");
 const SpeakingStore = findStoreLazy("SpeakingStore");
 const VoiceActions = findByPropsLazy("toggleSelfMute", "toggleSelfDeaf");
+const ApplicationStreamingStore = findStoreLazy("ApplicationStreamingStore");
+// Go Live: Discord's action creators, found by what they dispatch (their export names are minified)
+const startStream = findByCodeLazy('type:"STREAM_START"');
+const StreamingSettingsStore = findStoreLazy("ApplicationStreamingSettingsStore");
+const stopStream = findByCodeLazy('type:"STREAM_STOP"');
 // selectVoiceChannel moved out of the module Vencord exports as ChannelActionCreators
 const VoiceChannelActions = findByPropsLazy("selectVoiceChannel", "disconnect");
 const TypingActions = findByPropsLazy("startTyping", "stopTyping");
@@ -80,7 +85,7 @@ const TOPIC_STORES: Record<Topic, () => any[]> = {
     messages: () => [MessageStore],
     unread: () => [ReadStateStore, GuildReadStateStore],
     typing: () => [TypingStore],
-    voice: () => [VoiceStateStore, SelectedChannelStore],
+    voice: () => [VoiceStateStore, SelectedChannelStore, ApplicationStreamingStore],
     speaking: () => [SpeakingStore],
     media: () => [MediaEngineStore],
     presence: () => [PresenceStore]
@@ -479,7 +484,8 @@ export const discordEngine: DeckEngine = {
     getSelfVoice: () => ({
         channelId: safe(() => SelectedChannelStore.getVoiceChannelId(), undefined) ?? null,
         muted: safe(() => MediaEngineStore.isSelfMute(), false),
-        deafened: safe(() => MediaEngineStore.isSelfDeaf(), false)
+        deafened: safe(() => MediaEngineStore.isSelfDeaf(), false),
+        streaming: safe(() => !!ApplicationStreamingStore.getCurrentUserActiveStream(), false)
     }),
 
     getVoiceParticipants(channelId) {
@@ -496,6 +502,48 @@ export const discordEngine: DeckEngine = {
     leaveVoice: () => safe(() => VoiceChannelActions.disconnect(), undefined),
     toggleMute: () => safe(() => VoiceActions.toggleSelfMute(), undefined),
     toggleDeafen: () => safe(() => VoiceActions.toggleSelfDeaf(), undefined),
+    async startScreenShare() {
+        const channelId = safe(() => SelectedChannelStore.getVoiceChannelId(), null);
+        if (!channelId) return false;
+        const guildId = safe(() => ChannelStore.getChannel(channelId)?.guild_id, null) ?? null;
+        const quality = safe(() => StreamingSettingsStore.getState(), null);
+        const sound = quality?.soundshareEnabled ?? true;
+
+        // Like Discord's web Go Live: first a desktop source from the browser (getDisplayMedia, which lands in our
+        // capture handler: on gamescope, the screen through the portal), then the stream using that source's id.
+        let sourceId: string;
+        try {
+            // Vencord's typings describe the desktop client's signature; the web engine's is (constraints, audio) → id
+            const mediaEngine: any = MediaEngineStore.getMediaEngine();
+            sourceId = await mediaEngine.getDesktopSource({}, sound);
+        } catch (e) {
+            console.warn("[gamepad UI] screen share: no source", e);
+            return false;
+        }
+
+        safe(
+            () =>
+                startStream(guildId, channelId, {
+                    pid: null,
+                    sourceId,
+                    sourceName: null,
+                    audioSourceId: null,
+                    sound,
+                    previewDisabled: false
+                }),
+            undefined
+        );
+        return true;
+    },
+    stopScreenShare() {
+        const stream = safe(() => ApplicationStreamingStore.getCurrentUserActiveStream(), null);
+        if (!stream) return;
+        const key =
+            stream.streamType === "guild"
+                ? `guild:${stream.guildId}:${stream.channelId}:${stream.ownerId}`
+                : `call:${stream.channelId}:${stream.ownerId}`;
+        safe(() => stopStream(key), undefined);
+    },
 
     // ── events ──
     onNotification(cb) {

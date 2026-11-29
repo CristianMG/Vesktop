@@ -6,6 +6,7 @@
 
 import { engine } from "../engine/engine";
 import { useSelectedGuildId } from "../engine/hooks";
+import { useSelectedChannelId } from "../engine/hooks";
 import { t } from "../i18n";
 import { activeLayer, focusZone, recoverFocus, rememberFocus, zoneOf } from "../input/focus";
 import { Gamepad } from "../input/gamepad";
@@ -17,9 +18,11 @@ import { useDeckActions } from "./Focusable";
 import { DeckSettingsScreen, MainMenu, ProfileScreen } from "./Menu";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
+import { showVoiceRoom, VoiceRoom } from "./VoiceRoom";
 
 /** Zone to go back to with B, like walking back up a hierarchy */
 const BACK: Record<string, string> = {
+    room: "channels",
     composer: "messages",
     messages: "channels",
     voice: "channels",
@@ -32,6 +35,18 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
     const [menu, setMenu] = useState<null | "main" | "settings" | "profile">(null);
     const [zone, setZone] = useState<string | null>(null);
     const scale = deckSettingsStore.use(s => s.scale);
+    const view = ui.use(s => s.view);
+    const selectedChannel = useSelectedChannelId();
+    const firstSelection = useRef(true);
+
+    // a channel opened elsewhere (notification, link, the voice room's text button) takes over the right panel
+    useEffect(() => {
+        if (firstSelection.current) {
+            firstSelection.current = false;
+            return;
+        }
+        ui.set({ view: { kind: "chat" } });
+    }, [selectedChannel]);
     const focusLayout = deckSettingsStore.use(s => s.focusLayout);
     const appRef = useRef<HTMLDivElement>(null);
     const chat = useRef<ChatHandle | null>(null);
@@ -155,11 +170,24 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
             data-reading={reading ? "" : undefined}
             style={{ "--vd-scale": scale } as any}
         >
-            <TopBar />
+            <TopBar browsing={browsing} />
             <div className="vd-main">
                 <Rail browsing={browsing} onBrowse={setBrowsing} root={root} />
                 <Sidebar guildId={browsing} root={root} />
-                <Chat handle={chat} />
+                {view.kind === "voice" ? (
+                    <VoiceRoom
+                        channelId={view.channelId}
+                        onOpenText={id => {
+                            ui.set({ view: { kind: "chat" } });
+                            engine.openChannel(id);
+                            setTimeout(() => {
+                                if (!focusZone(root(), "messages")) focusZone(root(), "composer");
+                            }, 80);
+                        }}
+                    />
+                ) : (
+                    <Chat handle={chat} />
+                )}
             </div>
             <HintBar global={globalHints} />
             <Toasts
@@ -173,9 +201,14 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
                     onClose={() => setMenu(null)}
                     onSettings={() => setMenu("settings")}
                     onProfile={() => setMenu("profile")}
+                    onVoiceRoom={id => {
+                        setMenu(null);
+                        showVoiceRoom(id);
+                    }}
                 />
             )}
             {menu === "profile" && <ProfileScreen onClose={() => setMenu("main")} />}
+
             {menu === "settings" && <DeckSettingsScreen onClose={() => setMenu("main")} />}
         </div>
     );
