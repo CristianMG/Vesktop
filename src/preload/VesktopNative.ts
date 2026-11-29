@@ -11,6 +11,7 @@ import type { Settings } from "shared/settings";
 import type { KeybindStatus } from "shared/utils/keybind";
 
 import { IpcEvents } from "../shared/IpcEvents";
+import { DeckNative } from "./deck";
 import { invoke, sendSync } from "./typedIpc";
 
 type SpellCheckerResultCallback = (word: string, suggestions: string[]) => void;
@@ -28,6 +29,7 @@ ipcRenderer.on(IpcEvents.DEVTOOLS_OPENED, () => onDevtoolsOpen());
 ipcRenderer.on(IpcEvents.DEVTOOLS_CLOSED, () => onDevtoolsClose());
 
 export const VesktopNative = {
+    deck: DeckNative,
     app: {
         relaunch: () => invoke<void>(IpcEvents.RELAUNCH),
         getVersion: () => sendSync<void>(IpcEvents.GET_VERSION),

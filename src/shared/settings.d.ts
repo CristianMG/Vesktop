@@ -6,6 +6,7 @@
 
 import type { Rectangle } from "electron";
 
+import type { DeckSettings } from "./deck";
 import type { KeyBind } from "./utils/keybind";
 
 export interface Settings {
@@ -61,6 +62,9 @@ export interface Settings {
     keyBinds?: KeyBind[];
     /** Wayland only. Whether to register our actions with the GlobalShortcuts portal */
     globalShortcutsPortal?: boolean;
+
+    /** Gamepad / SteamOS Game Mode UI. See src/renderer/deck */
+    gamepadUi?: DeckSettings;
 }
 
 export interface State {

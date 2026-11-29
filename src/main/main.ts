@@ -10,6 +10,7 @@ import "./ipc";
 import "./rpc";
 import "./userAssets";
 import "./vesktopProtocol";
+import "./deck";
 import { app, BrowserWindow, nativeTheme } from "electron";
 import { parseShortcutCommand } from "shared/utils/keybind";
 

@@ -575,7 +575,8 @@ export async function createWindows() {
             // always use entire display
             mainWin!.setFullScreen(true);
 
-            askToApplySteamLayout(mainWin);
+            // The community layout emulates mouse & keyboard, which would hide the controller from the gamepad UI
+            if (Settings.store.gamepadUi?.mode === "never") askToApplySteamLayout(mainWin);
         }
 
         mainWin.once("show", () => {

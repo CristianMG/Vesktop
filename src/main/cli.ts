@@ -53,6 +53,10 @@ const options = {
     repair: {
         type: "boolean",
         description: "Repair the application by re-downloading the latest Vencord files"
+    },
+    "gamepad-ui": {
+        type: "boolean",
+        description: "Start with the gamepad UI (built for SteamOS Game Mode and controllers) even outside of Game Mode"
     }
 } satisfies Record<string, Option>;
 
