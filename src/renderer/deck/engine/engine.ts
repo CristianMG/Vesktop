@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import type {
     ChannelSection,
+    DeckAuth,
     DeckChannel,
     DeckGuild,
     DeckGuildEntry,
@@ -41,6 +42,10 @@ export interface DeckEngine {
 
     // ── session ──
     isLoggedIn(): boolean;
+    /** signing in, used while there is no session */
+    auth: DeckAuth;
+    /** ends the session; the UI then shows the sign-in screen */
+    logout(): void;
     getCurrentUser(): DeckUser | null;
     getLocale(): string;
 

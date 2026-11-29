@@ -150,14 +150,7 @@ function ReplyPreview({ message }: { message: DeckMessage }) {
     );
 }
 
-export const DeckMessageView = React.memo(function DeckMessageView({
-    message,
-    grouped,
-    preferred,
-    onMenu,
-    onReply,
-    onImage
-}: MessageProps) {
+function MessageViewImpl({ message, grouped, preferred, onMenu, onReply, onImage }: MessageProps) {
     const { author } = message;
     const compact = grouped && !message.replyToId;
 
@@ -224,4 +217,11 @@ export const DeckMessageView = React.memo(function DeckMessageView({
             </div>
         </Focusable>
     );
-});
+}
+
+// React is Discord's copy and does not exist yet when this module is evaluated, so memo() must run lazily
+let MemoMessageView: React.ComponentType<MessageProps> | undefined;
+export function DeckMessageView(props: MessageProps) {
+    MemoMessageView ??= React.memo(MessageViewImpl);
+    return <MemoMessageView {...props} />;
+}

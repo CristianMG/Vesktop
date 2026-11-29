@@ -14,7 +14,7 @@ import { deckSettingsStore, dismissToast, Hints, ui } from "../state";
 import { Chat, ChatHandle } from "./Chat";
 import { HintBar, Toasts, TopBar } from "./Chrome";
 import { useDeckActions } from "./Focusable";
-import { DeckSettingsScreen, MainMenu } from "./Menu";
+import { DeckSettingsScreen, MainMenu, ProfileScreen } from "./Menu";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
 
@@ -29,7 +29,7 @@ const BACK: Record<string, string> = {
 export function App({ rootEl }: { rootEl: HTMLElement }) {
     const selectedGuild = useSelectedGuildId();
     const [browsing, setBrowsing] = useState<string | null>(selectedGuild);
-    const [menu, setMenu] = useState<null | "main" | "settings">(null);
+    const [menu, setMenu] = useState<null | "main" | "settings" | "profile">(null);
     const [zone, setZone] = useState<string | null>(null);
     const scale = deckSettingsStore.use(s => s.scale);
     const focusLayout = deckSettingsStore.use(s => s.focusLayout);
@@ -168,7 +168,14 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
                     setTimeout(() => focusZone(root(), "messages"), 80);
                 }}
             />
-            {menu === "main" && <MainMenu onClose={() => setMenu(null)} onSettings={() => setMenu("settings")} />}
+            {menu === "main" && (
+                <MainMenu
+                    onClose={() => setMenu(null)}
+                    onSettings={() => setMenu("settings")}
+                    onProfile={() => setMenu("profile")}
+                />
+            )}
+            {menu === "profile" && <ProfileScreen onClose={() => setMenu("main")} />}
             {menu === "settings" && <DeckSettingsScreen onClose={() => setMenu("main")} />}
         </div>
     );

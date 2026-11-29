@@ -28,6 +28,7 @@ import type { SettingsStore } from "shared/utils/SettingsStore";
 import { createAboutWindow } from "./about";
 import { CommandLine } from "./cli";
 import { BrowserUserAgent, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
+import { showGamepadStartupError, useGamepadDialogs } from "./deck";
 import { AppEvents } from "./events";
 import { sendRendererCommand } from "./ipcCommands";
 import { darwinURL } from "./main";
@@ -524,11 +525,26 @@ export async function showStartupError(error: unknown) {
         cancelId: hasMainWindow ? StartupErrorChoice.Dismiss : StartupErrorChoice.Quit
     };
 
+    if (useGamepadDialogs()) {
+        splash?.hide();
+        const action = await showGamepadStartupError(error, !!hasMainWindow);
+        return handleStartupErrorChoice(
+            action === "repair"
+                ? StartupErrorChoice.Repair
+                : action === "quit"
+                  ? StartupErrorChoice.Quit
+                  : StartupErrorChoice.Dismiss
+        );
+    }
+
     if (parent) {
         showWindow(parent);
     }
     const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+    return handleStartupErrorChoice(response);
+}
 
+function handleStartupErrorChoice(response: StartupErrorChoice) {
     if (response === StartupErrorChoice.Quit) {
         return app.exit(1);
     }

@@ -11,5 +11,7 @@ export const DeckNative = {
     getEnvironment: () => ipcRenderer.sendSync(DeckIpcEvents.GET_ENVIRONMENT) as DeckEnvironment,
     openKeyboard: () => ipcRenderer.invoke(DeckIpcEvents.OPEN_KEYBOARD) as Promise<boolean>,
     closeKeyboard: () => ipcRenderer.invoke(DeckIpcEvents.CLOSE_KEYBOARD) as Promise<void>,
-    setFullscreen: (value: boolean) => ipcRenderer.invoke(DeckIpcEvents.SET_FULLSCREEN, value) as Promise<void>
+    setFullscreen: (value: boolean) => ipcRenderer.invoke(DeckIpcEvents.SET_FULLSCREEN, value) as Promise<void>,
+    pointer: (kind: "move" | "click", x: number, y: number) =>
+        ipcRenderer.invoke(DeckIpcEvents.POINTER, kind, x, y) as Promise<void>
 };

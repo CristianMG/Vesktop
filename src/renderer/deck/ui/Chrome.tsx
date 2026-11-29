@@ -19,7 +19,7 @@ import { dismissToast, Hints, ui } from "../state";
 import { Glyph } from "./Glyph";
 import { HeadsetIcon, MicIcon } from "./icons";
 
-function Clock() {
+export function Clock() {
     const [now, setNow] = useState(() => new Date());
     useEffect(() => {
         const id = setInterval(() => setNow(new Date()), 15_000);
@@ -29,7 +29,7 @@ function Clock() {
 }
 
 /** Steam hides its own top bar while an app is in front, so we show the essentials ourselves */
-function Battery() {
+export function Battery() {
     const [battery, setBattery] = useState<{ level: number; charging: boolean } | null>(null);
     useEffect(() => {
         let manager: any;

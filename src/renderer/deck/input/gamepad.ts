@@ -102,6 +102,9 @@ class GamepadInput {
     private buttonListeners = new Set<ButtonListener>();
     private scrollListeners = new Set<ScrollListener>();
     private connectionListeners = new Set<ConnectionListener>();
+    private pointerListeners = new Set<ScrollListener>();
+    /** left stick drives a pointer (smooth, analog) instead of acting as a d-pad */
+    pointerMode = false;
 
     private held = new Map<DeckButton, HeldState>();
     private stickDir: DeckButton | null = null;
@@ -140,6 +143,12 @@ class GamepadInput {
     onScroll(cb: ScrollListener) {
         this.scrollListeners.add(cb);
         return () => void this.scrollListeners.delete(cb);
+    }
+
+    /** analog left stick while pointerMode is on: (x, y, dt) with x/y in -1…1 after the response curve */
+    onPointer(cb: ScrollListener) {
+        this.pointerListeners.add(cb);
+        return () => void this.pointerListeners.delete(cb);
     }
 
     onConnection(cb: ConnectionListener) {
@@ -212,6 +221,8 @@ class GamepadInput {
         const pressed = new Set<DeckButton>();
         let scrollX = 0;
         let scrollY = 0;
+        let pointerX = 0;
+        let pointerY = 0;
 
         for (const pad of pads) {
             if (!pad?.connected) continue;
@@ -234,7 +245,13 @@ class GamepadInput {
             // Left stick acts as a d-pad, with hysteresis so it doesn't flicker around the threshold
             const mag = Math.max(Math.abs(lx), Math.abs(ly));
             const limit = this.stickDir ? STICK_RELEASE : STICK_PRESS;
-            if (mag > limit) {
+            if (this.pointerMode) {
+                if (Math.hypot(lx, ly) > SCROLL_DEADZONE) {
+                    pointerX += lx;
+                    pointerY += ly;
+                    padActive = true;
+                }
+            } else if (mag > limit) {
                 const dir: DeckButton =
                     Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? "RIGHT" : "LEFT") : ly > 0 ? "DOWN" : "UP";
                 pressed.add(dir);
@@ -276,6 +293,12 @@ class GamepadInput {
                 state.nextRepeat = now + rate;
                 this.emit({ button, repeat: true, long: false, source: "gamepad" });
             }
+        }
+
+        if (pointerX || pointerY) {
+            this.lastInputAt = now;
+            const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.6);
+            for (const cb of this.pointerListeners) cb(curve(pointerX), curve(pointerY), dt);
         }
 
         if (scrollX || scrollY) {

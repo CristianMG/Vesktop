@@ -1,0 +1,66 @@
+/* Controller / TV look for the static views, applied by gamepad-nav.js (html.gamepad) */
+
+html.gamepad {
+    color-scheme: dark;
+    font-size: clamp(18px, 2.2vh, 28px);
+}
+
+html.gamepad body {
+    cursor: none;
+}
+
+html.gamepad .gamepad-hidden {
+    display: none !important;
+}
+
+html:not(.gamepad) .gamepad-only {
+    display: none !important;
+}
+
+html.gamepad :focus {
+    outline: none;
+}
+
+html.gamepad :is([data-nav], button, select):focus,
+html.gamepad [data-nav]:focus-within {
+    outline: 3px solid var(--link);
+    outline-offset: 4px;
+    border-radius: 8px;
+}
+
+.gamepad-hints {
+    display: flex;
+    justify-content: end;
+    gap: 1.5em;
+    padding-top: 1em;
+    color: var(--fg-secondary);
+    font-size: 0.9rem;
+}
+
+.gamepad-hints kbd {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6em;
+    height: 1.6em;
+    margin-right: 0.4em;
+    border-radius: 50%;
+    font:
+        bold 0.85em system-ui,
+        sans-serif;
+    color: white;
+}
+
+.gamepad-hints .a {
+    background: #2e9e48;
+}
+
+.gamepad-hints .b {
+    background: #c8312f;
+}
+
+.gamepad-hints .dpad {
+    background: #555;
+    border-radius: 6px;
+    width: auto;
+    padding: 0 0.4em;
+}

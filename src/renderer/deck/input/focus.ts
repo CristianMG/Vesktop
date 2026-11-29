@@ -15,6 +15,8 @@
 
 export type Direction = "UP" | "DOWN" | "LEFT" | "RIGHT";
 
+const ROVING_ITEM = "[data-list-item-id]";
+
 const OWN_SELECTOR = "[data-vd-focus]:not([disabled]):not([aria-disabled='true'])";
 const FOREIGN_SELECTOR = [
     "button:not([disabled])",
@@ -31,7 +33,10 @@ const FOREIGN_SELECTOR = [
     "[role='menuitem']",
     "[role='slider']",
     "[tabindex]:not([tabindex='-1'])",
-    "[contenteditable='true']"
+    "[contenteditable='true']",
+    // "roving tabindex" lists (Discord's settings sidebar, server list…): items are tabindex=-1 and the container
+    // moves focus among them with arrow keys. We reach the items directly instead.
+    ROVING_ITEM
 ].join(",");
 
 const zoneMemory = new Map<string, WeakRef<HTMLElement>>();
@@ -58,9 +63,25 @@ export function activeLayer(root: HTMLElement): HTMLElement {
     return root;
 }
 
+/** The container of a roving tabindex list: never a stop itself, its items are */
+const isRovingContainer = (el: HTMLElement) => !el.matches(ROVING_ITEM) && !!el.querySelector(ROVING_ITEM);
+
+/** Focus moved onto a roving list container (by the service itself, or a click): hand it to an item */
+function rovingEntry(el: HTMLElement | null) {
+    if (!el || !isRovingContainer(el)) return null;
+    const items = [...el.querySelectorAll<HTMLElement>(ROVING_ITEM)].filter(isVisible);
+    return (
+        items.find(
+            i => i.getAttribute("aria-selected") === "true" || /\bactive|selected\b/.test(String(i.className))
+        ) ??
+        items[0] ??
+        null
+    );
+}
+
 export function candidates(container: HTMLElement, foreign = false) {
     const list = [...container.querySelectorAll<HTMLElement>(foreign ? FOREIGN_SELECTOR : OWN_SELECTOR)];
-    if (foreign) return list.filter(isVisible);
+    if (foreign) return list.filter(el => isVisible(el) && !isRovingContainer(el));
 
     // Only elements of the container's own layer: never reach into a nested layer, or out of the active one
     const layer = container.closest<HTMLElement>("[data-vd-layer]");
@@ -208,6 +229,10 @@ export function move(root: HTMLElement, dir: Direction, foreign = false): boolea
     if (!list.length) return false;
 
     const current = document.activeElement as HTMLElement | null;
+    if (foreign) {
+        const entry = rovingEntry(current);
+        if (entry && layer.contains(entry)) return focusElement(entry);
+    }
     if (!current || !layer.contains(current) || !list.includes(current)) {
         return foreign ? focusFirst(layer, true) : recoverFocus(root);
     }

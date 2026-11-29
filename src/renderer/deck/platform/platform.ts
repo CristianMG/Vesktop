@@ -12,6 +12,11 @@ export interface DeckPlatform {
     /** show the system on-screen keyboard (Steam's in Game Mode). Returns false if there is none */
     openKeyboard(): Promise<boolean>;
     closeKeyboard(): Promise<void>;
+    /**
+     * Real (trusted) mouse input at a point of the page, in CSS pixels. Needed for content web pages can't script,
+     * like a captcha in a cross-origin frame.
+     */
+    pointer(kind: "move" | "click", x: number, y: number): void;
     loadSettings(): DeckSettings;
     saveSettings(settings: DeckSettings): void;
     log(...args: unknown[]): void;

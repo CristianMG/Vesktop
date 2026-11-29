@@ -13,6 +13,8 @@ import { createElement, useEffect, useReducer, useRef } from "react";
 
 import type { DeckEngine } from "../../src/renderer/deck/engine/engine";
 import type {
+    DeckAuth,
+    DeckAuthState,
     ChannelKind,
     ChannelSection,
     DeckChannel,
@@ -257,6 +259,69 @@ function renderInline(content: string) {
         );
 }
 
+// ───────────────────────────── sign in ─────────────────────────────
+// ?login=1 starts signed out. Password "wrong" fails, "2fa" asks for a code (any code works).
+
+let signedIn = !new URLSearchParams(location.search).has("login");
+
+function fakeQr() {
+    const n = 25;
+    let rects = "";
+    for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+            const finder = (x < 7 || x >= n - 7) && y < 7 ? true : x < 7 && y >= n - 7;
+            const on = finder
+                ? Math.max(Math.abs((x % (n - 7)) - 3), Math.abs((y % (n - 7)) - 3)) !== 2
+                : Math.random() > 0.5;
+            if (on) rects += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+        }
+    return `<svg viewBox="0 0 ${n} ${n}" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+}
+
+let authState: DeckAuthState = {
+    connecting: false,
+    qrSvg: fakeQr(),
+    qrScanned: null,
+    step: "credentials",
+    busy: false,
+    error: null
+};
+const authListeners = new Set<() => void>();
+function setAuth(patch: Partial<DeckAuthState>) {
+    authState = { ...authState, ...patch };
+    authListeners.forEach(l => l());
+}
+function finishSignIn() {
+    setAuth({ busy: false, connecting: true });
+    setTimeout(() => {
+        signedIn = true;
+        emit("session");
+    }, 1200);
+}
+
+const mockAuth: DeckAuth = {
+    getState: () => authState,
+    subscribe(cb) {
+        authListeners.add(cb);
+        return () => void authListeners.delete(cb);
+    },
+    submitPassword(_login, password) {
+        setAuth({ busy: true, error: null });
+        setTimeout(() => {
+            if (password === "wrong") setAuth({ busy: false, error: "Login or password is invalid." });
+            else if (password === "2fa") setAuth({ busy: false, step: "code" });
+            else finishSignIn();
+        }, 900);
+        return true;
+    },
+    submitCode() {
+        setAuth({ busy: true, error: null });
+        setTimeout(finishSignIn, 700);
+        return true;
+    },
+    reset: () => setAuth({ step: "credentials", error: null, busy: false })
+};
+
 // ───────────────────────────── engine ─────────────────────────────
 
 export const mockEngine: DeckEngine = {
@@ -284,8 +349,14 @@ export const mockEngine: DeckEngine = {
         }
     },
 
-    isLoggedIn: () => true,
-    getCurrentUser: () => me,
+    isLoggedIn: () => signedIn,
+    auth: mockAuth,
+    logout() {
+        signedIn = false;
+        setAuth({ connecting: false, step: "credentials", error: null, busy: false });
+        emit("session");
+    },
+    getCurrentUser: () => (signedIn ? me : null),
     getLocale: () => new URLSearchParams(location.search).get("lang") ?? "es",
 
     getSelectedGuildId: () => state.guildId,
@@ -405,6 +476,9 @@ export const mockPlatform: DeckPlatform = {
     env: { isGameMode: true, isGamescope: true, isSteam: true, forcedByCli: false },
     openKeyboard: async () => (console.log("[steam] open keyboard"), true),
     closeKeyboard: async () => {},
+    pointer(kind, x, y) {
+        if (kind === "click") (document.elementFromPoint(x, y) as HTMLElement | null)?.click();
+    },
     loadSettings: () => settings,
     saveSettings(s) {
         settings = s;

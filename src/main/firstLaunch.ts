@@ -13,6 +13,7 @@ import { SplashProps } from "shared/browserWinProperties";
 
 import { autoStart } from "./autoStart";
 import { DATA_DIR } from "./constants";
+import { gamepadViewParams, useGamepadDialogs } from "./deck";
 import { createWindows } from "./mainWindow";
 import { Settings, State } from "./settings";
 import { makeLinksOpenExternally } from "./utils/makeLinksOpenExternally";
@@ -33,12 +34,13 @@ export function createFirstLaunchTour() {
         frame: true,
         autoHideMenuBar: true,
         height: 550,
-        width: 600
+        width: 600,
+        fullscreen: useGamepadDialogs()
     });
 
     makeLinksOpenExternally(win);
 
-    loadView(win, "first-launch.html");
+    loadView(win, "first-launch.html", gamepadViewParams());
     win.webContents.addListener("console-message", (_e, _l, msg) => {
         if (msg === "cancel") return app.exit();
 

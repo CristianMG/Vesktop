@@ -180,3 +180,32 @@ export type Topic =
     | "speaking"
     | "media"
     | "presence";
+
+// ───────────────────────────── sign in ─────────────────────────────
+
+/** Where signing in stands, while there is no session */
+export interface DeckAuthState {
+    /** a session exists and is connecting: show a loading screen, not the sign-in */
+    connecting: boolean;
+    /** QR code to scan with the service's phone app, as SVG markup. null while it is generated */
+    qrSvg: string | null;
+    /** someone scanned the QR and has to confirm on their phone */
+    qrScanned: { avatarUrl: string | null; detail: string } | null;
+    /** "code": the account has two-factor authentication and asks for a code */
+    step: "credentials" | "code";
+    /** a sign-in request is running */
+    busy: boolean;
+    /** last error, in the service's words */
+    error: string | null;
+}
+
+export interface DeckAuth {
+    /** cheap; returns the same object while nothing changed */
+    getState(): DeckAuthState;
+    subscribe(cb: () => void): () => void;
+    /** false if the service's sign-in can't be reached right now (an unexpected screen): offer the classic UI */
+    submitPassword(login: string, password: string): boolean;
+    submitCode(code: string): boolean;
+    /** abandon the current attempt (e.g. leave the code step) */
+    reset(): void;
+}

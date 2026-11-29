@@ -19,6 +19,7 @@ import { platform } from "../platform/platform";
 import { deckSettingsStore, ui } from "../state";
 import { activeLayer, Direction, focusFirst, move } from "./focus";
 import { ButtonEvent, DeckButton, Gamepad } from "./gamepad";
+import { clickPointer, nudgePointer, pointerActive } from "./pointer";
 
 export type DeckButtonEvent = CustomEvent<ButtonEvent>;
 
@@ -60,6 +61,16 @@ function dispatchKey(target: Element, key: string) {
 function routeForeign(container: HTMLElement, e: ButtonEvent) {
     const active = document.activeElement as HTMLElement | null;
     const focusedInside = !!active && container.contains(active) && active !== container;
+
+    // A captcha is up: the controller drives a mouse pointer (see pointer.ts)
+    if (pointerActive()) {
+        if (DIRECTIONS.has(e.button)) nudgePointer(e.button as Direction, e.repeat);
+        else if (e.button === "A" && !e.repeat && !e.long) {
+            haptic("confirm");
+            clickPointer();
+        } else if (e.button === "B" && !e.repeat && !e.long) dispatchKey(active ?? container, "Escape");
+        return;
+    }
 
     if (DIRECTIONS.has(e.button)) {
         // sliders and selects use arrow keys themselves

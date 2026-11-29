@@ -16,6 +16,7 @@ export function createVesktopPlatform(): DeckPlatform {
         env,
         openKeyboard: () => (hasSteamKeyboard ? VesktopNative.deck.openKeyboard() : Promise.resolve(false)),
         closeKeyboard: () => (hasSteamKeyboard ? VesktopNative.deck.closeKeyboard() : Promise.resolve()),
+        pointer: (kind, x, y) => void VesktopNative.deck.pointer(kind, x, y),
         loadSettings: () => ({ ...Settings.store.gamepadUi }),
         saveSettings: settings => (Settings.store.gamepadUi = settings),
         log: (...args) => VesktopLogger.log("[gamepad UI]", ...args),

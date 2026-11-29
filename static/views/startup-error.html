@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8" />
+
+<head>
+    <title>Vesktop failed to start</title>
+
+    <link rel="stylesheet" href="./common.css" type="text/css" />
+    <link rel="stylesheet" href="./gamepad.css" type="text/css" />
+    <script src="./gamepad-nav.js"></script>
+
+    <style>
+        /* Controller replacement for the native startup error message box (used in gamepad mode) */
+        body {
+            height: 100vh;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            padding: 8vh max(6vw, calc((100vw - 900px) / 2));
+        }
+
+        h1 {
+            margin: 0 0 0.6em;
+            font-size: 2rem;
+        }
+
+        #detail {
+            flex: 1;
+            overflow: auto;
+            margin: 0;
+            padding: 1em;
+            border-radius: 8px;
+            background: var(--fg-semi-trans);
+            white-space: pre-wrap;
+            word-break: break-word;
+            font:
+                0.9rem ui-monospace,
+                monospace;
+        }
+
+        p {
+            color: var(--fg-secondary);
+        }
+
+        #buttons {
+            display: flex;
+            justify-content: end;
+            gap: 0.8em;
+        }
+
+        button {
+            font-size: 1.1rem;
+            padding: 0.6em 1.6em;
+            color: white;
+            background: #4e5058;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        #repair {
+            background: green;
+        }
+
+        #quit {
+            background: #c8312f;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Vesktop failed to start</h1>
+    <pre id="detail"></pre>
+    <p>Repair will re-download Vencord and restart Vesktop.</p>
+    <div id="buttons">
+        <button id="dismiss" hidden>Dismiss</button>
+        <button id="quit">Quit</button>
+        <button id="repair" data-nav-autofocus>Repair</button>
+    </div>
+    <div class="gamepad-hints">
+        <span><kbd class="dpad">✥</kbd>Move</span>
+        <span><kbd class="a">A</kbd>Select</span>
+        <span><kbd class="b">B</kbd>Back</span>
+    </div>
+</body>
+
+<script>
+    const params = new URLSearchParams(location.search);
+    detail.textContent = params.get("error") ?? "";
+
+    // B picks the same choice Escape picks in the native dialog: Dismiss when possible, Quit otherwise
+    const canDismiss = params.get("dismiss") === "1";
+    dismiss.hidden = !canDismiss;
+    (canDismiss ? dismiss : quit).setAttribute("data-nav-back", "");
+
+    for (const [el, choice] of [
+        [repair, "repair"],
+        [quit, "quit"],
+        [dismiss, "dismiss"]
+    ]) {
+        el.onclick = () => console.info("choice:" + choice);
+    }
+</script>

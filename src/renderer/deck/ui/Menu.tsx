@@ -7,14 +7,101 @@
 import type { DeckSettings } from "shared/deck";
 
 import { engine } from "../engine/engine";
-import { useSelfVoice } from "../engine/hooks";
+import { useCurrentUser, useSelfVoice, useUserStatus } from "../engine/hooks";
+import type { UserStatus } from "../engine/types";
 import { StringKey, t } from "../i18n";
+import { useState } from "../react";
 import { deckSettingsStore, setDeckSetting, ui } from "../state";
 import { Focusable } from "./Focusable";
 import { HangUpIcon, HeadsetIcon, MicIcon } from "./icons";
 import { Layer } from "./Layer";
 
-export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
+const STATUS_LABEL: Record<UserStatus, StringKey> = {
+    online: "statusOnline",
+    idle: "statusIdle",
+    dnd: "statusDnd",
+    offline: "statusInvisible",
+    streaming: "statusStreaming"
+};
+
+/** Avatar, name and status of the signed-in account */
+function ProfileCard({ large }: { large?: boolean }) {
+    const me = useCurrentUser();
+    const status = useUserStatus(me?.id) ?? "offline";
+    if (!me) return null;
+    return (
+        <div className={`vd-profile-card${large ? " vd-profile-card-large" : ""}`}>
+            <span className="vd-avatar">
+                <img src={me.avatarUrl(large ? 160 : 80)} alt="" />
+                <span className={`vd-status vd-status-${status}`} />
+            </span>
+            <span className="vd-profile-names">
+                <strong className="vd-ellipsis">{me.name}</strong>
+                <small className="vd-ellipsis">
+                    @{me.username} · {t(STATUS_LABEL[status])}
+                </small>
+            </span>
+        </div>
+    );
+}
+
+/** Opens the service's settings as a dialog on top of our UI: B closes it and lands back here */
+function openServiceSettings(onClose: () => void) {
+    onClose();
+    engine.openServiceSettings();
+}
+
+export function ProfileScreen({ onClose }: { onClose: () => void }) {
+    const [confirm, setConfirm] = useState(false);
+
+    return (
+        <Layer onClose={onClose} variant="sheet" className="vd-profile" label={t("profile")}>
+            <h2>{t("profile")}</h2>
+            <ProfileCard large />
+            <div className="vd-menu-list">
+                <Focusable className="vd-menu-item" onActivate={() => openServiceSettings(onClose)} preferred>
+                    👤 {t("accountSettings")}
+                    <small>{t("accountSettingsHint")}</small>
+                </Focusable>
+                <div className="vd-menu-separator" />
+                <Focusable className="vd-menu-item vd-danger" onActivate={() => setConfirm(true)}>
+                    ⎋ {t("logout")}
+                </Focusable>
+            </div>
+            {confirm && (
+                <Layer onClose={() => setConfirm(false)} className="vd-confirm" label={t("logout")}>
+                    <h2>{t("logoutConfirm")}</h2>
+                    <p>{t("logoutConfirmBody")}</p>
+                    <div className="vd-confirm-buttons">
+                        <Focusable className="vd-menu-item" onActivate={() => setConfirm(false)} preferred>
+                            {t("cancel")}
+                        </Focusable>
+                        <Focusable
+                            className="vd-menu-item vd-danger"
+                            onActivate={() => {
+                                setConfirm(false);
+                                onClose();
+                                engine.logout();
+                            }}
+                        >
+                            {t("logout")}
+                        </Focusable>
+                    </div>
+                </Layer>
+            )}
+        </Layer>
+    );
+}
+
+export function MainMenu({
+    onClose,
+    onSettings,
+    onProfile
+}: {
+    onClose: () => void;
+    onSettings: () => void;
+    onProfile: () => void;
+}) {
     const { channelId, muted, deafened } = useSelfVoice();
     const env = ui.use(s => s.env);
 
@@ -27,6 +114,10 @@ export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSetti
             actions={{ START: () => onClose() }}
         >
             <h2>{t("menu")}</h2>
+            <Focusable className="vd-menu-item vd-profile-entry" onActivate={onProfile} hints={{ A: t("open") }}>
+                <ProfileCard />
+                <span className="vd-profile-entry-arrow">›</span>
+            </Focusable>
             <div className="vd-menu-list">
                 <Focusable className="vd-menu-item" onActivate={() => engine.toggleMute()} preferred>
                     <MicIcon off={muted} /> {muted ? t("unmute") : t("mute")}
@@ -49,15 +140,9 @@ export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSetti
                 <Focusable className="vd-menu-item" onActivate={onSettings}>
                     ⚙ {t("deckSettings")}
                 </Focusable>
-                <Focusable
-                    className="vd-menu-item"
-                    onActivate={() => {
-                        onClose();
-                        ui.set({ active: false });
-                        engine.openServiceSettings();
-                    }}
-                >
+                <Focusable className="vd-menu-item" onActivate={() => openServiceSettings(onClose)}>
                     🛠 {t("discordSettings")}
+                    <small>{t("discordSettingsHint")}</small>
                 </Focusable>
                 <Focusable
                     className="vd-menu-item"

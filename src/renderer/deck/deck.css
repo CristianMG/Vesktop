@@ -2,7 +2,8 @@
 
 #vd-root {
     --vd-scale: 1;
-    --vd-u: calc(var(--vd-scale) * clamp(15px, 0.9vw + 8px, 26px));
+    /* follows the screen height, so a 4K TV gets the same layout as a 1080p one (Deck 800p ≈ 18px, 1080p ≈ 24px) */
+    --vd-u: calc(var(--vd-scale) * clamp(15px, 2vh + 2px, 64px));
 
     --vd-bg: #0a0e13;
     --vd-bg-glow: #1b2240;
@@ -38,22 +39,23 @@
     -webkit-font-smoothing: antialiased;
 }
 
-html:not(.vd-active) #vd-root {
+/* State lives in data attributes on <html>: Discord rewrites its class attribute (theme, settings) at will */
+html:not([data-vd-active]) #vd-root {
     display: none;
 }
 
 /* Discord keeps running underneath, invisible but fully laid out (its virtualized lists and acks depend on it) */
-html.vd-active [data-vd-classic] {
+html[data-vd-active] [data-vd-classic] {
     visibility: hidden !important;
 }
 
 /* A Discord dialog on top of our UI: only that dialog becomes visible */
-html.vd-active.vd-foreign [data-vd-foreign] {
+html[data-vd-active][data-vd-overlay] [data-vd-foreign] {
     visibility: visible !important;
 }
 
 /* Behind everything: Discord's dialog paints above whatever stacking Discord uses, and its hidden UI paints nothing */
-html.vd-active.vd-foreign #vd-root {
+html[data-vd-active][data-vd-overlay] #vd-root {
     z-index: -1;
     filter: brightness(0.4) saturate(0.7);
     pointer-events: none;
@@ -61,8 +63,8 @@ html.vd-active.vd-foreign #vd-root {
 }
 
 /* Gamepad focus on Discord's own UI (classic mode, dialogs) */
-html.vd-gamemode:not(.vd-active) [data-vd-classic] :focus-visible,
-html.vd-foreign [data-vd-foreign] :focus-visible {
+html[data-vd-gamemode]:not([data-vd-active]) [data-vd-classic] :focus-visible,
+html[data-vd-overlay] [data-vd-foreign] :focus-visible {
     outline: 3px solid #fff !important;
     outline-offset: 2px;
     border-radius: 4px;
@@ -1530,4 +1532,434 @@ html.vd-foreign [data-vd-foreign] :focus-visible {
         animation: none !important;
         transition: none !important;
     }
+}
+
+/* ───────────────────────────── sign in ───────────────────────────── */
+
+.vd-signin,
+.vd-connecting {
+    position: absolute;
+    inset: 0;
+}
+
+.vd-signin {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+}
+
+.vd-signin-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(var(--vd-u) * 1) calc(var(--vd-u) * 1.6);
+    color: var(--vd-muted);
+    font-size: 0.9em;
+}
+
+.vd-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    color: var(--vd-text);
+}
+
+.vd-brand > span {
+    display: grid;
+    line-height: 1.15;
+}
+
+.vd-brand strong {
+    font-size: 1.15em;
+}
+
+.vd-brand small {
+    color: var(--vd-muted);
+    font-size: 0.8em;
+}
+
+.vd-brand-mark {
+    --vd-mark: 1;
+    width: calc(var(--vd-u) * 2.2 * var(--vd-mark));
+    height: calc(var(--vd-u) * 2.2 * var(--vd-mark));
+    flex: none;
+    filter: drop-shadow(0 calc(var(--vd-u) * 0.3) calc(var(--vd-u) * 0.8) rgb(88 101 242 / 35%));
+}
+
+.vd-signin-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: calc(var(--vd-u) * 3);
+    padding: 0 max(calc(var(--vd-u) * 2), 7vw);
+    min-height: 0;
+}
+
+.vd-signin-intro h1 {
+    font-size: 2.6em;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+}
+
+.vd-signin-intro > p {
+    max-width: 28em;
+    margin: 0.7em 0 1.6em;
+    color: var(--vd-muted);
+    font-size: 1.05em;
+}
+
+.vd-signin-steps {
+    list-style: none;
+    margin: 0 0 2em;
+    padding: 0;
+    display: grid;
+    gap: 0.9em;
+    counter-reset: vd-step;
+}
+
+.vd-signin-steps li {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    counter-increment: vd-step;
+    font-size: 1.05em;
+}
+
+.vd-signin-steps li::before {
+    content: counter(vd-step);
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.9em;
+    height: 1.9em;
+    border-radius: 50%;
+    background: var(--vd-accent-soft);
+    color: #c9cdfb;
+    font-weight: 700;
+}
+
+.vd-signin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--vd-u) * 0.8);
+}
+
+.vd-signin-secondary,
+.vd-signin-primary,
+#vd-root .vd-signin-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+#vd-root .vd-signin-secondary {
+    padding: 0.75em 1.4em;
+    background: var(--vd-elev);
+}
+
+#vd-root .vd-signin-secondary:focus {
+    background: var(--vd-elev-2);
+}
+
+#vd-root .vd-signin-link {
+    padding: 0.75em 1em;
+    color: var(--vd-muted);
+}
+
+#vd-root .vd-signin-link:focus {
+    color: var(--vd-text);
+}
+
+#vd-root .vd-signin-primary {
+    padding: 0.8em 1.4em;
+    margin-top: 0.4em;
+    background: var(--vd-accent);
+    color: #fff;
+}
+
+#vd-root .vd-signin-primary:disabled {
+    opacity: 0.45;
+}
+
+.vd-signin-qr {
+    display: grid;
+    justify-items: center;
+    gap: 0.9em;
+    color: var(--vd-faint);
+    font-size: 0.85em;
+}
+
+.vd-qr-card {
+    --vd-qr: min(52vh, 34vw);
+    display: grid;
+    place-items: center;
+    width: calc(var(--vd-qr) + var(--vd-u) * 2.4);
+    aspect-ratio: 1;
+    padding: calc(var(--vd-u) * 1.2);
+    border-radius: calc(var(--vd-radius) * 1.6);
+    background: #fff;
+    box-shadow:
+        0 0 0 calc(var(--vd-u) * 0.4) rgb(88 101 242 / 18%),
+        0 calc(var(--vd-u) * 1.5) calc(var(--vd-u) * 4) rgb(0 0 0 / 45%);
+    animation: vd-pop 0.25s var(--vd-ease);
+}
+
+.vd-qr {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+}
+
+.vd-qr svg {
+    width: 100%;
+    height: 100%;
+    shape-rendering: crispEdges;
+}
+
+/* Discord's QR paints its modules in currentColor or black; keep them dark on our white card */
+.vd-qr svg :is(path, rect):not([fill="white"]):not([fill="#fff"]):not([fill="#ffffff"]) {
+    fill: #0a0e13;
+}
+
+.vd-qr-loading {
+    gap: 0.8em;
+    color: #5c6876;
+    font-size: 1rem;
+}
+
+.vd-qr-scanned {
+    background: var(--vd-surface-2);
+    color: var(--vd-text);
+    text-align: center;
+    align-content: center;
+    gap: 0.6em;
+}
+
+.vd-qr-scanned img {
+    width: calc(var(--vd-u) * 6);
+    height: calc(var(--vd-u) * 6);
+    border-radius: 50%;
+    box-shadow: 0 0 0 calc(var(--vd-u) * 0.25) var(--vd-success);
+    margin-bottom: 0.4em;
+}
+
+.vd-qr-scanned strong {
+    font-size: 1.4em;
+}
+
+.vd-qr-scanned span {
+    color: var(--vd-muted);
+}
+
+.vd-signin-error {
+    margin: 0 0 1.2em;
+    padding: 0.7em 1em;
+    border-radius: var(--vd-radius-sm);
+    background: rgb(242 63 67 / 14%);
+    color: #ffb3b5;
+    border-left: calc(var(--vd-u) * 0.2) solid var(--vd-danger);
+}
+
+.vd-signin-panel h2 {
+    font-size: 1.4em;
+}
+
+.vd-signin-panel-sub {
+    margin: -0.4em 0 0.4em;
+    color: var(--vd-muted);
+    font-size: 0.9em;
+}
+
+.vd-signin-panel .vd-signin-error {
+    margin: 0;
+}
+
+.vd-field {
+    display: grid;
+    gap: 0.4em;
+    font-size: 0.85em;
+    color: var(--vd-muted);
+    font-weight: 600;
+}
+
+.vd-field-input {
+    font: inherit;
+    font-size: 1.15em;
+    font-weight: 500;
+    color: var(--vd-text);
+    background: var(--vd-bg);
+    border: 1px solid var(--vd-line);
+    border-radius: var(--vd-radius-sm);
+    padding: 0.7em 0.9em;
+    user-select: text;
+}
+
+.vd-field-input:focus {
+    border-color: transparent;
+}
+
+.vd-spinner {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    border: 0.15em solid currentColor;
+    border-right-color: transparent;
+    animation: vd-spin 0.8s linear infinite;
+    vertical-align: -0.15em;
+}
+
+@keyframes vd-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.vd-connecting {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: calc(var(--vd-u) * 1.4);
+    color: var(--vd-muted);
+}
+
+@media (max-aspect-ratio: 4/3) {
+    .vd-signin-main {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        text-align: center;
+        overflow-y: auto;
+        padding-block: var(--vd-u);
+    }
+
+    .vd-signin-steps li,
+    .vd-signin-actions {
+        justify-content: center;
+    }
+
+    .vd-signin-qr {
+        order: -1;
+    }
+
+    .vd-qr-card {
+        --vd-qr: min(36vh, 60vw);
+    }
+}
+
+/* ───────────────────────────── profile ───────────────────────────── */
+
+.vd-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    min-width: 0;
+}
+
+.vd-profile-card .vd-avatar {
+    width: 2.6em;
+    height: 2.6em;
+    flex: none;
+}
+
+.vd-profile-card-large {
+    padding: 1em;
+    border-radius: var(--vd-radius);
+    background: linear-gradient(135deg, var(--vd-accent-soft), transparent 70%), var(--vd-surface-2);
+}
+
+.vd-profile-card-large .vd-avatar {
+    width: 4.2em;
+    height: 4.2em;
+}
+
+.vd-profile-card-large strong {
+    font-size: 1.3em;
+}
+
+.vd-profile-names {
+    display: grid;
+    min-width: 0;
+    text-align: left;
+}
+
+.vd-profile-names small {
+    color: var(--vd-muted);
+    font-size: 0.8em;
+}
+
+#vd-root .vd-profile-entry {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+}
+
+.vd-profile-entry-arrow {
+    color: var(--vd-muted);
+    font-size: 1.4em;
+}
+
+.vd-confirm p {
+    margin: 0;
+    color: var(--vd-muted);
+}
+
+.vd-confirm-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6em;
+}
+
+#vd-root .vd-confirm-buttons .vd-menu-item {
+    justify-content: center;
+}
+
+/* ───────────────────────────── pointer (captcha) ───────────────────────────── */
+
+#vd-cursor {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 2147483647;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    transition: transform 0.03s linear;
+}
+
+/* a ring centered on the hot spot, readable on light (captcha) and dark backgrounds */
+#vd-cursor::before {
+    content: "";
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    left: -15px;
+    top: -15px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    background: rgb(88 101 242 / 35%);
+    box-shadow:
+        0 0 0 2px #0a0e13,
+        0 4px 14px rgb(0 0 0 / 50%);
+    transition: transform 0.12s;
+}
+
+#vd-cursor::after {
+    content: "";
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    left: -3px;
+    top: -3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px #0a0e13;
+}
+
+#vd-cursor[data-pressed]::before {
+    transform: scale(0.7);
+    background: rgb(88 101 242 / 70%);
 }

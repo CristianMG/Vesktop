@@ -17,6 +17,7 @@ import { DeckEngine, setEngine } from "./engine/engine";
 import { setLocaleSource, t } from "./i18n";
 import { focusZone, recoverFocus } from "./input/focus";
 import { Gamepad } from "./input/gamepad";
+import { syncPointer } from "./input/pointer";
 import { initRouter } from "./input/router";
 import { startNotifications } from "./notifications";
 import { DeckPlatform, platform, setPlatform } from "./platform/platform";
@@ -25,6 +26,7 @@ import { deckSettingsStore, getDeckSettings, pushToast, ui } from "./state";
 import { App } from "./ui/App";
 import { ControllerGuide } from "./ui/ControllerGuide";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { SignIn } from "./ui/SignIn";
 
 let engine: DeckEngine;
 let rootEl: HTMLElement;
@@ -40,12 +42,11 @@ export function enabledAtStartup(platform: DeckPlatform) {
 }
 
 export function setActive(active: boolean) {
-    if (active && !engine.isLoggedIn()) return;
     ui.set({ active });
 }
 
 function applyActive(active: boolean) {
-    document.documentElement.classList.toggle("vd-active", active);
+    document.documentElement.toggleAttribute("data-vd-active", active);
     if (active) {
         requestAnimationFrame(() => {
             if (!rootEl.contains(document.activeElement) && !focusZone(rootEl, "messages")) focusZone(rootEl, "rail");
@@ -70,11 +71,13 @@ function watchOverlayDialogs() {
     const check = () => {
         scheduled = false;
         const dialog = engine.host.findOverlayDialog();
+        // its captcha frame may load after the dialog itself
+        syncPointer(dialog);
         if (dialog === current) return;
         current?.removeAttribute("data-vd-foreign");
         current = dialog;
         dialog?.setAttribute("data-vd-foreign", "");
-        document.documentElement.classList.toggle("vd-foreign", !!dialog);
+        document.documentElement.toggleAttribute("data-vd-overlay", !!dialog);
         ui.set({ foreignDialog: !!dialog && ui.get().active });
         if (dialog) requestAnimationFrame(() => focusFirstIn(dialog));
         else if (ui.get().active) requestAnimationFrame(() => recoverFocus(rootEl));
@@ -94,6 +97,8 @@ function watchOverlayDialogs() {
 
 function Root() {
     const active = ui.use(s => s.active);
+    // no session: our own sign-in screen instead of the app
+    const signedIn = engine.useTopics(["session"], () => !!engine.getCurrentUser(), []);
     const [mounted, setMounted] = useState(active);
     // remount after a crash, when the user comes back
     const [attempt, setAttempt] = useState(0);
@@ -116,8 +121,14 @@ function Root() {
                 setAttempt(a => a + 1);
             }}
         >
-            <App rootEl={rootEl} />
-            <ControllerGuide />
+            {signedIn ? (
+                <>
+                    <App rootEl={rootEl} />
+                    <ControllerGuide />
+                </>
+            ) : (
+                <SignIn />
+            )}
         </ErrorBoundary>
     );
 }
@@ -140,7 +151,7 @@ export async function startDeck(deckEngine: DeckEngine, deckPlatform: DeckPlatfo
     ui.set({ env: platform.env });
 
     await domReady();
-    document.documentElement.classList.toggle("vd-gamemode", platform.env.isGameMode);
+    document.documentElement.toggleAttribute("data-vd-gamemode", platform.env.isGameMode);
 
     rootEl = document.createElement("div");
     rootEl.id = "vd-root";
@@ -162,8 +173,17 @@ export async function startDeck(deckEngine: DeckEngine, deckPlatform: DeckPlatfo
 
     watchOverlayDialogs();
 
+    // Leaving the gamepad UI should only ever happen on purpose: log who did it, to track down surprises
+    let wasActive = ui.get().active;
+    ui.subscribe(() => {
+        const { active } = ui.get();
+        if (active === wasActive) return;
+        wasActive = active;
+        if (!active) platform.log("switched to the classic UI", new Error().stack?.split("\n").slice(2, 7).join(" | "));
+    });
+
     // Nothing can render before the engine is ready (in Discord, React itself comes from its webpack).
-    // Until then (splash, login screen) the controller already drives the service's own UI through the router.
+    // Until then (splash) the controller already drives the service's own UI through the router.
     await engine.host.ready;
 
     engine.host.classicRoot()?.setAttribute("data-vd-classic", "");
@@ -175,17 +195,12 @@ export async function startDeck(deckEngine: DeckEngine, deckPlatform: DeckPlatfo
         setActive(true);
     };
 
-    if (engine.isLoggedIn()) activate();
-    else {
-        // On the login screen the classic UI stays, driven with the controller
-        const off = engine.onSessionChange(loggedIn => {
-            if (!loggedIn) return;
-            off();
-            setTimeout(activate, 300);
-        });
-    }
+    // Signed out, Root shows our sign-in screen; the service's login page keeps running hidden underneath it
+    activate();
 
-    engine.onSessionChange(loggedIn => {
-        if (!loggedIn) ui.set({ active: false });
+    // Signing in or out always lands in the gamepad UI (the app, or our sign-in screen), even if the classic UI was
+    // up: logging out from Discord's own settings must not leave the user on Discord's desktop login page
+    engine.onSessionChange(() => {
+        if (!ui.get().active) setTimeout(activate, 300);
     });
 }

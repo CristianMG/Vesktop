@@ -54,7 +54,12 @@ running on top of Discord's unmodified client.
   exactly as if the user had clicked.
 - When Discord opens a dialog (a confirmation, a captcha, an "are you sure"), only that dialog becomes visible on top
   of our dimmed UI, and the controller drives it. When it closes, focus returns to where it was.
-- On the login screen the classic UI is shown, also controller-driven; the gamepad UI starts once the session opens.
+- Signed out, our own sign-in screen (`ui/SignIn.tsx`) is shown: the QR code first (no typing), then email and
+  password and the two-factor code with the Steam keyboard. Discord's login page keeps running hidden underneath and
+  does the real work (`engine/discord/auth.ts`). A captcha shows as a Discord dialog driven by a controller pointer
+  (`input/pointer.ts`, trusted clicks from the main process).
+- UI state lives in `data-vd-*` attributes on `<html>`, never in its classes: Discord rewrites `class` at will.
+- First launch and startup errors (before the gamepad UI exists) are controller-driven too: `static/views/gamepad-nav.js`.
 
 ### Layers
 

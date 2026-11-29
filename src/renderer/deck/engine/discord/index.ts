@@ -21,6 +21,7 @@ import {
     AuthenticationStore,
     ChannelActionCreators,
     ChannelStore,
+    createRoot,
     FluxDispatcher,
     GuildChannelStore,
     GuildMemberStore,
@@ -33,6 +34,7 @@ import {
     Parser,
     PresenceStore,
     PrivateChannelSortStore,
+    React,
     ReadStateStore,
     RelationshipStore,
     RestAPI,
@@ -59,12 +61,15 @@ import type {
     UnreadState,
     UserStatus
 } from "../types";
+import { AuthActions, discordAuth } from "./auth";
 import { channelById, createMessageConverter, displayName, safe, toChannel, toGuild, toUser, userById } from "./models";
 
 // Not part of Vencord's common exports. Lazy: a missing one only disables the feature using it.
 const GuildReadStateStore = findStoreLazy("GuildReadStateStore");
 const SpeakingStore = findStoreLazy("SpeakingStore");
 const VoiceActions = findByPropsLazy("toggleSelfMute", "toggleSelfDeaf");
+// selectVoiceChannel moved out of the module Vencord exports as ChannelActionCreators
+const VoiceChannelActions = findByPropsLazy("selectVoiceChannel", "disconnect");
 const TypingActions = findByPropsLazy("startTyping", "stopTyping");
 
 const TOPIC_STORES: Record<Topic, () => any[]> = {
@@ -167,8 +172,29 @@ function subscribe(event: string, cb: (payload: any) => void) {
 
 const DIALOG_SELECTOR = "#app-mount [role='dialog'], #app-mount [role='alertdialog'], #app-mount [role='menu']";
 
+/**
+ * Vencord's onceReady only resolves once a session opens, but the sign-in screen needs React and the stores before
+ * that. Ready as soon as everything we render with is there (whichever comes first).
+ */
+const usable = () =>
+    safe(
+        () =>
+            typeof React?.useState === "function" &&
+            typeof createRoot === "function" &&
+            typeof useStateFromStores === "function" &&
+            typeof AuthenticationStore?.getId === "function",
+        false
+    );
+const ready = Promise.race([
+    onceReady,
+    new Promise<void>(resolve => {
+        const check = () => (usable() ? resolve() : setTimeout(check, 100));
+        check();
+    })
+]);
+
 const host: DeckHost = {
-    ready: onceReady,
+    ready,
     classicRoot: () => document.getElementById("app-mount"),
     findOverlayDialog() {
         const all = document.querySelectorAll<HTMLElement>(DIALOG_SELECTOR);
@@ -197,6 +223,10 @@ export const discordEngine: DeckEngine = {
 
     // ── session ──
     isLoggedIn: () => !!myId(),
+    auth: discordAuth,
+    logout() {
+        safe(() => void AuthActions.logout(), undefined);
+    },
     getCurrentUser() {
         const u = safe(() => UserStore.getCurrentUser(), undefined);
         return u ? toUser(u) : null;
@@ -462,8 +492,8 @@ export const discordEngine: DeckEngine = {
     },
 
     isSpeaking: userId => safe(() => !!SpeakingStore.isSpeaking(userId), false),
-    joinVoice: channelId => safe(() => ChannelActionCreators.selectVoiceChannel(channelId), undefined),
-    leaveVoice: () => safe(() => ChannelActionCreators.selectVoiceChannel(null), undefined),
+    joinVoice: channelId => safe(() => VoiceChannelActions.selectVoiceChannel(channelId), undefined),
+    leaveVoice: () => safe(() => VoiceChannelActions.disconnect(), undefined),
     toggleMute: () => safe(() => VoiceActions.toggleSelfMute(), undefined),
     toggleDeafen: () => safe(() => VoiceActions.toggleSelfDeaf(), undefined),
 
