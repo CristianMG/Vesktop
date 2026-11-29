@@ -4,12 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, useEffect, useRef } from "@vencord/types/webpack/common";
-
 import { t } from "../i18n";
 import { focusElement } from "../input/focus";
 import type { DeckButton } from "../input/gamepad";
 import { DeckButtonEvent } from "../input/router";
+import { React, useEffect, useRef } from "../react";
 import { Hints, ui } from "../state";
 
 /** Return false to let the button bubble up to the parent layer / global handler */

@@ -15,6 +15,7 @@ const en = {
     open: "Open",
     write: "Write",
     keyboard: "Keyboard",
+    edited: "edited",
     reply: "Reply",
     react: "React",
     actions: "Actions",
@@ -98,6 +99,7 @@ const es: Strings = {
     open: "Abrir",
     write: "Escribir",
     keyboard: "Teclado",
+    edited: "editado",
     reply: "Responder",
     react: "Reaccionar",
     actions: "Acciones",
@@ -170,10 +172,16 @@ const es: Strings = {
 
 const tables: Record<string, Strings> = { en, es };
 
+let localeSource: () => string = () => navigator.language;
+
+/** The UI follows the language of the chat service when it has one */
+export function setLocaleSource(source: () => string) {
+    localeSource = source;
+}
+
 function currentLocale() {
     try {
-        const locale: string = Vencord.Webpack.Common.LocaleStore?.locale ?? navigator.language;
-        return locale.split("-")[0];
+        return (localeSource() || navigator.language).split("-")[0];
     } catch {
         return navigator.language.split("-")[0];
     }

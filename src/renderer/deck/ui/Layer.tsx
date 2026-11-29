@@ -4,9 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, useEffect, useLayoutEffect, useRef } from "@vencord/types/webpack/common";
-
 import { focusElement, focusFirst, recoverFocus } from "../input/focus";
+import { React, useEffect, useLayoutEffect, useRef } from "../react";
 import { Actions, useDeckActions } from "./Focusable";
 
 export interface LayerProps {

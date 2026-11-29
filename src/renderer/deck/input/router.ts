@@ -15,6 +15,7 @@
  * generic spatial navigation instead.
  */
 
+import { platform } from "../platform/platform";
 import { deckSettingsStore, ui } from "../state";
 import { activeLayer, Direction, focusFirst, move } from "./focus";
 import { ButtonEvent, DeckButton, Gamepad } from "./gamepad";
@@ -79,7 +80,7 @@ function routeForeign(container: HTMLElement, e: ButtonEvent) {
             }
             haptic("confirm");
             if (active!.matches("input, textarea, [contenteditable='true']")) {
-                VesktopNative.deck.openKeyboard();
+                platform.openKeyboard();
             } else {
                 active!.click();
             }

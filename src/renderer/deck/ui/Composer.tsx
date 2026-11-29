@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, useEffect, useLayoutEffect, useRef, useState } from "@vencord/types/webpack/common";
-
-import { Channel, getChannelName, getDisplayName, isDM, Message, notifyTyping, sendMessage } from "../engine/discord";
+import { engine } from "../engine/engine";
+import type { DeckChannel, DeckMessage } from "../engine/types";
 import { t } from "../i18n";
 import { focusElement } from "../input/focus";
+import { platform } from "../platform/platform";
+import { React, useEffect, useLayoutEffect, useRef, useState } from "../react";
 import { deckSettingsStore, pushToast, ui } from "../state";
 import { Focusable, useDeckActions } from "./Focusable";
 import { Glyph } from "./Glyph";
@@ -20,16 +21,14 @@ export interface ComposerHandle {
 }
 
 interface ComposerProps {
-    channel: Channel;
-    replyTo: Message | null;
+    channel: DeckChannel;
+    replyTo: DeckMessage | null;
     onCancelReply: () => void;
     handle: React.MutableRefObject<ComposerHandle | null>;
 }
 
 export function openSteamKeyboard() {
-    if (!deckSettingsStore.get().autoKeyboard) return;
-    const { env } = ui.get();
-    if (env.isGameMode || env.isSteam || env.isGamescope) VesktopNative.deck.openKeyboard();
+    if (deckSettingsStore.get().autoKeyboard) platform.openKeyboard();
 }
 
 export function Composer({ channel, replyTo, onCancelReply, handle }: ComposerProps) {
@@ -64,7 +63,7 @@ export function Composer({ channel, replyTo, onCancelReply, handle }: ComposerPr
         setValue("");
         drafts.delete(channel.id);
         onCancelReply();
-        Promise.resolve(sendMessage(channel.id, content, replyTo)).catch(() => {
+        engine.sendMessage(channel.id, content, replyTo?.id).catch(() => {
             pushToast({ title: t("sendFailed"), body: content, accent: "error" });
             setValue(content);
         });
@@ -90,18 +89,14 @@ export function Composer({ channel, replyTo, onCancelReply, handle }: ComposerPr
         el.setSelectionRange(next, next);
     }
 
-    const placeholder = t(
-        "messagePlaceholder",
-        isDM(channel) ? `@${getChannelName(channel)}` : `#${getChannelName(channel)}`
-    );
+    const isDM = channel.kind === "dm" || channel.kind === "group";
+    const placeholder = t("messagePlaceholder", `${isDM ? "@" : "#"}${channel.name}`);
 
     return (
         <div className="vd-composer" data-vd-zone="composer" data-vd-up="messages" data-vd-left="channels">
             {replyTo && (
                 <div className="vd-composer-reply">
-                    <span className="vd-ellipsis">
-                        {t("replyingTo", getDisplayName(replyTo.author, channel.guild_id))}
-                    </span>
+                    <span className="vd-ellipsis">{t("replyingTo", replyTo.authorName)}</span>
                     <span className="vd-composer-reply-cancel">
                         <Glyph button="B" /> {t("cancel")}
                     </span>
@@ -120,7 +115,7 @@ export function Composer({ channel, replyTo, onCancelReply, handle }: ComposerPr
                     }
                     onChange={e => {
                         setValue(e.currentTarget.value);
-                        if (e.currentTarget.value) notifyTyping(channel.id);
+                        if (e.currentTarget.value) engine.notifyTyping(channel.id);
                     }}
                     onKeyDown={e => {
                         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

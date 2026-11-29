@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Channel, ChannelTypes } from "../engine/discord";
+import type { ChannelKind } from "../engine/types";
 
 const paths = {
     at: "M12 2a10 10 0 1 0 4.3 19.03 1 1 0 0 0-.86-1.8A8 8 0 1 1 20 12v1a2 2 0 0 1-4 0V8a1 1 0 0 0-1.92-.39A5 5 0 1 0 15.5 15.5 4 4 0 0 0 22 13v-1A10 10 0 0 0 12 2Zm0 13a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z",
@@ -17,35 +17,32 @@ const paths = {
     stage: "M19.61 18.25a1.08 1.08 0 0 1-.07-1.33 9 9 0 1 0-15.07 0c.26.42.25.97-.08 1.33l-.02.02c-.41.44-1.12.43-1.46-.07a11 11 0 1 1 18.17 0c-.33.5-1.04.51-1.45.07l-.02-.02ZM16.83 15.23c.43.47 1.18.42 1.45-.14a7 7 0 1 0-12.57 0c.28.56 1.03.6 1.46.14l.05-.06c.3-.33.35-.81.17-1.23a5 5 0 1 1 9.21 0c-.18.42-.13.9.18 1.23l.05.06ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 22a4 4 0 0 1 8 0 1 1 0 0 1-1 1H9a1 1 0 0 1-1-1Z"
 };
 
-export function ChannelIcon({ channel }: { channel: Channel }) {
-    let d = paths.text;
-    switch (channel.type as number) {
-        case ChannelTypes.DM:
-        case ChannelTypes.GROUP_DM:
-            d = paths.at;
-            break;
-        case ChannelTypes.GUILD_VOICE:
-            d = paths.voice;
-            break;
-        case ChannelTypes.GUILD_STAGE_VOICE:
-            d = paths.stage;
-            break;
-        case ChannelTypes.GUILD_ANNOUNCEMENT:
-            d = paths.announcement;
-            break;
-        case ChannelTypes.GUILD_FORUM:
-        case ChannelTypes.GUILD_MEDIA:
-            d = paths.forum;
-            break;
-        case ChannelTypes.PUBLIC_THREAD:
-        case ChannelTypes.PRIVATE_THREAD:
-        case ChannelTypes.ANNOUNCEMENT_THREAD:
-            d = paths.thread;
-            break;
-    }
+const KIND_PATH: Partial<Record<ChannelKind, keyof typeof paths>> = {
+    voice: "voice",
+    stage: "stage",
+    announcement: "announcement",
+    forum: "forum",
+    media: "forum",
+    thread: "thread",
+    dm: "at",
+    group: "at"
+};
+
+export function ChannelIcon({ kind }: { kind: ChannelKind }) {
     return (
         <svg className="vd-channel-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-            <path fill="currentColor" fillRule="evenodd" d={d} />
+            <path fill="currentColor" fillRule="evenodd" d={paths[KIND_PATH[kind] ?? "text"]} />
+        </svg>
+    );
+}
+
+export function DiscordLogo() {
+    return (
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden>
+            <path
+                fill="currentColor"
+                d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z"
+            />
         </svg>
     );
 }

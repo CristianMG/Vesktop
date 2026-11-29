@@ -4,15 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useEffect, useState, useStateFromStores } from "@vencord/types/webpack/common";
-
-import { avatarUrl, getChannelName, getCurrentUser, Stores } from "../engine/discord";
+import {
+    useChannel,
+    useCurrentUser,
+    useGuild,
+    useSelectedChannelId,
+    useSelectedGuildId,
+    useSelfVoice
+} from "../engine/hooks";
 import { t } from "../i18n";
 import type { DeckButton } from "../input/gamepad";
+import { useEffect, useState } from "../react";
 import { dismissToast, Hints, ui } from "../state";
 import { Glyph } from "./Glyph";
 import { HeadsetIcon, MicIcon } from "./icons";
-import { useVoiceStatus } from "./VoicePanel";
 
 function Clock() {
     const [now, setNow] = useState(() => new Date());
@@ -59,14 +64,10 @@ function Battery() {
 }
 
 export function TopBar() {
-    const channelId = useStateFromStores([Stores.SelectedChannelStore], () =>
-        Stores.SelectedChannelStore.getChannelId()
-    );
-    const guildId = useStateFromStores([Stores.SelectedGuildStore], () => Stores.SelectedGuildStore.getGuildId());
-    const guild = guildId ? Stores.GuildStore.getGuild(guildId) : null;
-    const channel = channelId ? Stores.ChannelStore.getChannel(channelId) : null;
-    const { channelId: voiceId, muted, deafened } = useVoiceStatus();
-    const me = getCurrentUser();
+    const guild = useGuild(useSelectedGuildId());
+    const channel = useChannel(useSelectedChannelId());
+    const { channelId: voiceId, muted, deafened } = useSelfVoice();
+    const me = useCurrentUser();
 
     return (
         <div className="vd-topbar">
@@ -75,7 +76,7 @@ export function TopBar() {
                 {channel && (
                     <>
                         <span className="vd-breadcrumb-sep">›</span>
-                        <span>{getChannelName(channel)}</span>
+                        <span>{channel.name}</span>
                     </>
                 )}
             </div>
@@ -89,7 +90,7 @@ export function TopBar() {
                 )}
                 <Battery />
                 <Clock />
-                {me && <img className="vd-topbar-avatar" src={avatarUrl(me, 48)} alt="" />}
+                {me && <img className="vd-topbar-avatar" src={me.avatarUrl(48)} alt="" />}
             </div>
         </div>
     );

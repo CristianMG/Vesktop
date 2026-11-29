@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useEffect, useRef, useState, useStateFromStores } from "@vencord/types/webpack/common";
-
-import { getFlatGuildIds, openChannel, openGuild, openHome, Stores, toggleMute } from "../engine/discord";
+import { engine } from "../engine/engine";
+import { useSelectedGuildId } from "../engine/hooks";
 import { t } from "../i18n";
 import { activeLayer, focusZone, recoverFocus, rememberFocus, zoneOf } from "../input/focus";
 import { Gamepad } from "../input/gamepad";
+import { useEffect, useRef, useState } from "../react";
 import { deckSettingsStore, dismissToast, Hints, ui } from "../state";
 import { Chat, ChatHandle } from "./Chat";
 import { HintBar, Toasts, TopBar } from "./Chrome";
@@ -27,10 +27,7 @@ const BACK: Record<string, string> = {
 };
 
 export function App({ rootEl }: { rootEl: HTMLElement }) {
-    const selectedGuild = useStateFromStores(
-        [Stores.SelectedGuildStore],
-        () => Stores.SelectedGuildStore.getGuildId() ?? null
-    );
+    const selectedGuild = useSelectedGuildId();
     const [browsing, setBrowsing] = useState<string | null>(selectedGuild);
     const [menu, setMenu] = useState<null | "main" | "settings">(null);
     const [zone, setZone] = useState<string | null>(null);
@@ -73,7 +70,7 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
     useEffect(() => {
         const id = setTimeout(() => {
             if (!rootEl.contains(document.activeElement) || document.activeElement === rootEl) {
-                const first = Stores.SelectedChannelStore.getChannelId() ? "messages" : "rail";
+                const first = engine.getSelectedChannelId() ? "messages" : "rail";
                 if (!focusZone(root(), first, { scroll: "none" })) focusZone(root(), "rail");
             }
         }, 50);
@@ -97,11 +94,11 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
     );
 
     const cycleGuild = (dir: 1 | -1) => {
-        const ids = [null, ...getFlatGuildIds()];
-        const idx = ids.indexOf(Stores.SelectedGuildStore.getGuildId() ?? null);
+        const ids = [null, ...engine.getGuildOrder()];
+        const idx = ids.indexOf(engine.getSelectedGuildId());
         const next = ids[(idx + dir + ids.length) % ids.length];
-        if (next) openGuild(next);
-        else openHome();
+        if (next) engine.openGuild(next);
+        else engine.openHome();
         setBrowsing(next);
         // keep focus where the user is reading; only refresh the sidebar zone
         if (zoneOf(document.activeElement) === "rail") requestAnimationFrame(() => focusZone(root(), "rail"));
@@ -126,12 +123,12 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
             if (!e.long) setMenu("main");
         },
         SELECT: e => {
-            if (!e.long) toggleMute();
+            if (!e.long) engine.toggleMute();
         },
         R3: () => {
             const latest = ui.get().toasts.at(-1);
             if (latest?.channelId) {
-                openChannel(latest.channelId);
+                engine.openChannel(latest.channelId);
                 dismissToast(latest.id);
                 setTimeout(() => focusZone(root(), "messages"), 80);
             }
@@ -167,7 +164,7 @@ export function App({ rootEl }: { rootEl: HTMLElement }) {
             <HintBar global={globalHints} />
             <Toasts
                 onOpen={id => {
-                    openChannel(id);
+                    engine.openChannel(id);
                     setTimeout(() => focusZone(root(), "messages"), 80);
                 }}
             />

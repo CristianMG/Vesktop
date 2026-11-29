@@ -4,35 +4,25 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useStateFromStores } from "@vencord/types/webpack/common";
-
+import { engine } from "../engine/engine";
 import {
-    avatarUrl,
-    Channel,
-    channelIconUrl,
-    ChannelTypes,
-    channelUnread,
-    getChannelName,
-    getDMUser,
-    getGuildChannelSections,
-    getPrivateChannels,
-    getUserStatus,
-    getVoiceChannelId,
-    getVoiceParticipants,
-    isChannelMuted,
-    isSpeaking,
-    isTextLike,
-    isVoice,
-    joinVoice,
-    openChannel,
-    SpeakingStore,
-    Stores,
-    User
-} from "../engine/discord";
+    useChannelMuted,
+    useChannelSections,
+    useChannelUnread,
+    useGuild,
+    usePrivateChannels,
+    useSelectedChannelId,
+    useSelfVoice,
+    useSpeaking,
+    useUserStatus,
+    useVoiceParticipants
+} from "../engine/hooks";
+import type { DeckChannel, DeckVoiceParticipant } from "../engine/types";
 import { t } from "../i18n";
 import { focusZone } from "../input/focus";
 import { Focusable } from "./Focusable";
 import { ChannelIcon } from "./icons";
+import { Badge } from "./Rail";
 import { VoicePanel } from "./VoicePanel";
 
 interface SidebarProps {
@@ -40,58 +30,40 @@ interface SidebarProps {
     root: () => HTMLElement;
 }
 
-function useSelectedChannel() {
-    return useStateFromStores([Stores.SelectedChannelStore], () => Stores.SelectedChannelStore.getChannelId());
-}
-
-function openAndRead(root: () => HTMLElement, channelId: string) {
-    openChannel(channelId);
-    // wait for the chat to render, then jump into it
+export function openAndRead(root: () => HTMLElement, channelId: string) {
+    engine.openChannel(channelId);
+    // wait for the chat to render, then jump into it. An empty channel has nothing to focus but the message box.
     setTimeout(() => {
-        // an empty channel has nothing to focus but the message box
         if (!focusZone(root(), "messages", { scroll: "none" })) focusZone(root(), "composer");
     }, 60);
 }
 
 function UnreadMarker({ channelId }: { channelId: string }) {
-    const { unread, mentions } = useStateFromStores(
-        [Stores.ReadStateStore],
-        () => channelUnread(channelId),
-        [channelId],
-        (a, b) => a.unread === b.unread && a.mentions === b.mentions
-    );
-    if (mentions) return <span className="vd-badge">{mentions}</span>;
-    if (unread) return <span className="vd-pip" />;
-    return null;
+    const { unread, mentions } = useChannelUnread(channelId);
+    return <Badge mentions={mentions} unread={unread} />;
 }
 
-function VoiceUser({ user, channelId }: { user: User; channelId: string }) {
-    const speaking = useStateFromStores([SpeakingStore], () => isSpeaking(user.id), [user.id]);
-    const state = useStateFromStores(
-        [Stores.VoiceStateStore],
-        () => Stores.VoiceStateStore.getVoiceStateForChannel(channelId, user.id),
-        [channelId, user.id]
-    );
+function VoiceUser({ participant }: { participant: DeckVoiceParticipant }) {
+    const { user } = participant;
+    const speaking = useSpeaking(user.id);
     return (
         <li className="vd-voice-user" data-speaking={speaking ? "" : undefined}>
-            <img src={avatarUrl(user, 40)} alt="" />
-            <span className="vd-ellipsis">{(user as any).globalName || user.username}</span>
-            {(state?.selfMute || state?.mute) && <span className="vd-voice-flag">🎙️̸</span>}
-            {(state?.selfDeaf || state?.deaf) && <span className="vd-voice-flag">🎧̸</span>}
-            {state?.selfStream && <span className="vd-live">LIVE</span>}
+            <img src={user.avatarUrl(40)} alt="" />
+            <span className="vd-ellipsis">{user.name}</span>
+            {participant.muted && <span className="vd-voice-flag">🎙️̸</span>}
+            {participant.deafened && <span className="vd-voice-flag">🎧̸</span>}
+            {participant.streaming && <span className="vd-live">LIVE</span>}
         </li>
     );
 }
 
-function ChannelRow({ channel, selected, root }: { channel: Channel; selected: boolean; root: () => HTMLElement }) {
-    const voice = isVoice(channel);
-    const voiceChannelId = useStateFromStores([Stores.SelectedChannelStore], getVoiceChannelId);
-    const participants = useStateFromStores(
-        [Stores.VoiceStateStore],
-        () => (voice ? getVoiceParticipants(channel.id) : []),
-        [channel.id]
-    );
-    const muted = isChannelMuted(channel);
+const isVoiceKind = (c: DeckChannel) => c.kind === "voice" || c.kind === "stage";
+
+function ChannelRow({ channel, selected, root }: { channel: DeckChannel; selected: boolean; root: () => HTMLElement }) {
+    const voice = isVoiceKind(channel);
+    const { channelId: voiceChannelId } = useSelfVoice();
+    const participants = useVoiceParticipants(voice ? channel.id : null);
+    const muted = useChannelMuted(channel.id);
     const connected = voiceChannelId === channel.id;
 
     return (
@@ -103,31 +75,24 @@ function ChannelRow({ channel, selected, root }: { channel: Channel; selected: b
                 data-muted={muted ? "" : undefined}
                 data-connected={connected ? "" : undefined}
                 onActivate={() => {
-                    if (voice) {
-                        if (!connected) joinVoice(channel.id);
-                    } else openAndRead(root, channel.id);
+                    if (!voice) openAndRead(root, channel.id);
+                    else if (!connected) engine.joinVoice(channel.id);
                 }}
-                actions={
-                    voice
-                        ? {
-                              // voice channels have a text chat too
-                              Y: () => openAndRead(root, channel.id)
-                          }
-                        : undefined
-                }
+                // voice channels have a text chat too
+                actions={voice ? { Y: () => openAndRead(root, channel.id) } : undefined}
                 hints={
                     voice ? { A: connected ? t("voiceConnected") : t("join"), Y: t("textChannel") } : { A: t("open") }
                 }
             >
-                <ChannelIcon channel={channel} />
+                <ChannelIcon kind={channel.kind} />
                 <span className="vd-ellipsis">{channel.name}</span>
                 {!voice && <UnreadMarker channelId={channel.id} />}
-                {voice && participants.length > 0 && <span className="vd-count">{participants.length}</span>}
+                {participants.length > 0 && <span className="vd-count">{participants.length}</span>}
             </Focusable>
-            {voice && participants.length > 0 && (
+            {participants.length > 0 && (
                 <ul className="vd-voice-users">
-                    {participants.map(u => (
-                        <VoiceUser key={u.id} user={u} channelId={channel.id} />
+                    {participants.map(p => (
+                        <VoiceUser key={p.user.id} participant={p} />
                     ))}
                 </ul>
             )}
@@ -136,13 +101,9 @@ function ChannelRow({ channel, selected, root }: { channel: Channel; selected: b
 }
 
 function GuildChannels({ guildId, root }: { guildId: string; root: () => HTMLElement }) {
-    const sections = useStateFromStores(
-        [Stores.GuildChannelStore, Stores.ChannelStore],
-        () => getGuildChannelSections(guildId),
-        [guildId]
-    );
-    const guild = useStateFromStores([Stores.GuildStore], () => Stores.GuildStore.getGuild(guildId), [guildId]);
-    const selected = useSelectedChannel();
+    const sections = useChannelSections(guildId);
+    const guild = useGuild(guildId);
+    const selected = useSelectedChannelId();
 
     return (
         <>
@@ -170,11 +131,9 @@ function GuildChannels({ guildId, root }: { guildId: string; root: () => HTMLEle
     );
 }
 
-function DMRow({ channel, selected, root }: { channel: Channel; selected: boolean; root: () => HTMLElement }) {
-    const user = getDMUser(channel);
-    const status = useStateFromStores([Stores.PresenceStore], () => (user ? getUserStatus(user.id) : null), [user?.id]);
-    const icon = channelIconUrl(channel, 64) || avatarUrl(user, 64);
-    const name = getChannelName(channel);
+function DMRow({ channel, selected, root }: { channel: DeckChannel; selected: boolean; root: () => HTMLElement }) {
+    const status = useUserStatus(channel.recipient?.id);
+    const icon = channel.iconUrl(64);
 
     return (
         <Focusable
@@ -185,18 +144,18 @@ function DMRow({ channel, selected, root }: { channel: Channel; selected: boolea
             hints={{ A: t("open") }}
         >
             <span className="vd-avatar">
-                {icon ? <img src={icon} alt="" /> : <span>{name[0]}</span>}
-                {status && channel.type === ChannelTypes.DM && <span className={`vd-status vd-status-${status}`} />}
+                {icon ? <img src={icon} alt="" /> : <span>{channel.name[0]}</span>}
+                {status && <span className={`vd-status vd-status-${status}`} />}
             </span>
-            <span className="vd-ellipsis">{name}</span>
+            <span className="vd-ellipsis">{channel.name}</span>
             <UnreadMarker channelId={channel.id} />
         </Focusable>
     );
 }
 
 function DirectMessages({ root }: { root: () => HTMLElement }) {
-    const channels = useStateFromStores([Stores.PrivateChannelSortStore, Stores.ChannelStore], getPrivateChannels);
-    const selected = useSelectedChannel();
+    const channels = usePrivateChannels();
+    const selected = useSelectedChannelId();
 
     return (
         <>
@@ -211,7 +170,7 @@ function DirectMessages({ root }: { root: () => HTMLElement }) {
                 data-vd-right="messages"
             >
                 {channels.length === 0 && <p className="vd-empty">{t("noDMs")}</p>}
-                {channels.filter(isTextLike).map(c => (
+                {channels.map(c => (
                     <DMRow key={c.id} channel={c} selected={c.id === selected} root={root} />
                 ))}
             </div>

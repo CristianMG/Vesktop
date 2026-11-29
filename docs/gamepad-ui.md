@@ -17,11 +17,12 @@ running on top of Discord's unmodified client.
 1. **Discord is the engine, untouched.** The web client keeps running underneath with its networking, voice, read
    states, settings and notification logic. We never reimplement any of it; we read its stores and call its actions.
    When Discord ships a change, Vencord's update is usually all that is needed.
-2. **One adapter file.** Every access to Discord internals goes through
-   [`src/renderer/deck/engine/discord.ts`](../src/renderer/deck/engine/discord.ts), using what Vencord already
-   maintains (`webpack/common`, `utils`) first, lazy finds by property names second, and **no regex patches** against
-   Discord's code. If something breaks after a Discord update, that file is the only place to look, and every call is
-   wrapped so a missing function disables one feature instead of the UI.
+2. **The UI never sees Discord.** It talks to a `DeckEngine` interface with its own data model (`DeckMessage`,
+   `DeckChannel`…). Discord is one implementation of it, in
+   [`src/renderer/deck/engine/discord/`](../src/renderer/deck/engine/discord/): Vencord-maintained APIs first, lazy
+   finds by property name second, **no regex patches** against Discord's code, and every call guarded so a missing
+   function disables one feature instead of the UI. If a Discord update breaks something, those two files are the only
+   place to look. A lint rule enforces the boundary (see [Layers](#layers)).
 3. **Never a dead end.** Anything the gamepad UI doesn't cover is one button combo away: **View + Menu** (or **F9**)
    switches to the classic UI and back, and the controller keeps working there (see below). A crash in the gamepad UI
    falls back to the classic UI on its own.
@@ -44,7 +45,8 @@ running on top of Discord's unmodified client.
        input/focus.ts spatial navigation                        spatial nav over any focusable element,
        (zones, layers, per-zone memory)                         A = click, B = Escape
                        ▼
-               ui/*.tsx  ──reads──►  engine/discord.ts  ──►  Discord stores / router / actions (hidden client)
+               ui/*.tsx  ──►  engine/hooks.ts  ──►  DeckEngine  ◄── engine/discord/  ──►  Discord stores / router (hidden client)
+                                                                ◄── scripts/deckPreview/mockEngine.ts  (fake data)
 ```
 
 - `#app-mount` (Discord) stays laid out but `visibility: hidden`; our UI is rendered in `#vd-root` above it.
@@ -54,20 +56,58 @@ running on top of Discord's unmodified client.
   of our dimmed UI, and the controller drives it. When it closes, focus returns to where it was.
 - On the login screen the classic UI is shown, also controller-driven; the gamepad UI starts once the session opens.
 
+### Layers
+
+| Layer          | Files                                                                                 | May depend on                               |
+| -------------- | ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| UI             | `ui/*`                                                                                | hooks, engine interface, core, `react.ts`   |
+| Core           | `input/*`, `state.ts`, `i18n.ts`, `notifications.ts`, `boot.tsx`                      | engine & platform interfaces, `react.ts`    |
+| Interfaces     | `engine/types.ts`, `engine/engine.ts`, `engine/hooks.ts`, `platform/platform.ts`      | nothing                                     |
+| Implementation | `engine/discord/*`                                                                    | Discord through Vencord                     |
+| Implementation | `platform/vesktop.ts`                                                                 | Vesktop (`VesktopNative`, settings, logger) |
+| Wiring         | `index.ts` (plugs Discord + Vesktop into `boot.tsx`), `react.ts` (React from Discord) | everything                                  |
+
+`src/renderer/deck/.oxlintrc.json` makes `pnpm lint` fail when anything outside the implementation and wiring files
+imports `@vencord/*`, Vesktop's renderer settings or logger, or uses the `Vencord` / `VesktopNative` globals.
+
+**The model is the trade-off.** It is shaped for what the UI shows (an author's display name already resolved, an
+attachment that knows how to build a preview URL, `hasChat` instead of channel type numbers), so components stay
+simple and expressive. The only rich rendering delegated to the engine is `renderMarkdown`, because reimplementing
+Discord's markdown (mentions, custom emoji, spoilers, code blocks) would be a maintenance burden of its own.
+
+Performance: Discord records are immutable, so the Discord engine converts each record once and caches the result in
+a `WeakMap`; unchanged data keeps the same identity and React skips it. Hooks re-render only when their result
+changes.
+
+### When Discord changes something
+
+| Symptom                                | Look at                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| a field is empty or wrong in the UI    | `engine/discord/models.ts` (conversion of that object)                  |
+| an action does nothing (mute, typing…) | `engine/discord/index.ts`, the `findByPropsLazy` / `findStoreLazy` used |
+| the UI doesn't update                  | `TOPIC_STORES` in `engine/discord/index.ts`                             |
+| Discord dialogs don't show on top      | `host.findOverlayDialog` in `engine/discord/index.ts`                   |
+| everything is broken                   | Vencord itself; update it first                                         |
+
 ### Files
 
-| Path                                        | What                                                            |
-| ------------------------------------------- | --------------------------------------------------------------- |
-| `src/shared/deck.ts`                        | IPC channel names, settings and environment types               |
-| `src/main/deck.ts`                          | Main process: environment detection, Steam keyboard, fullscreen |
-| `src/preload/deck.ts`                       | `VesktopNative.deck`                                            |
-| `src/renderer/deck/index.tsx`               | Bootstrap: when to start, mounting, Discord dialog detection    |
-| `src/renderer/deck/engine/discord.ts`       | **The** adapter to Discord internals                            |
-| `src/renderer/deck/engine/notifications.ts` | In-app toasts for mentions and DMs                              |
-| `src/renderer/deck/input/*`                 | Controller input, spatial focus, routing                        |
-| `src/renderer/deck/ui/*`                    | The interface                                                   |
-| `src/renderer/deck/state.ts`, `i18n.ts`     | Small stores, settings, strings (en, es)                        |
-| `scripts/deckPreview/*`                     | Fake Discord for developing the UI without an account           |
+| Path                                    | What                                                               |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| `src/shared/deck.ts`                    | IPC channel names, settings and environment types                  |
+| `src/main/deck.ts`                      | Main process: environment detection, Steam keyboard, fullscreen    |
+| `src/preload/deck.ts`                   | `VesktopNative.deck`                                               |
+| `src/renderer/deck/index.ts`            | Vesktop entry: Discord engine + Vesktop platform → `boot.tsx`      |
+| `src/renderer/deck/boot.tsx`            | Generic bootstrap: mounting, switching UIs, overlay dialogs, login |
+| `src/renderer/deck/engine/types.ts`     | The UI's data model                                                |
+| `src/renderer/deck/engine/engine.ts`    | `DeckEngine` and `DeckHost` interfaces                             |
+| `src/renderer/deck/engine/hooks.ts`     | The hooks components use to read data                              |
+| `src/renderer/deck/engine/discord/`     | Discord implementation (`index.ts`) and conversions (`models.ts`)  |
+| `src/renderer/deck/platform/`           | `DeckPlatform` interface and the Vesktop implementation            |
+| `src/renderer/deck/input/*`             | Controller input, spatial focus, routing                           |
+| `src/renderer/deck/ui/*`                | The interface                                                      |
+| `src/renderer/deck/notifications.ts`    | In-app toasts                                                      |
+| `src/renderer/deck/state.ts`, `i18n.ts` | Small stores, settings, strings (en, es)                           |
+| `scripts/deckPreview/*`                 | A fake engine and platform to develop the UI without Discord       |
 
 ## Controls
 
@@ -130,9 +170,10 @@ pnpm deck:preview            # builds dist/deck-preview/index.html with a fake D
 pnpm deck:preview --watch
 ```
 
-Open the file in Chromium. A connected controller works, and so does the keyboard. The fake engine
-(`scripts/deckPreview/mock.tsx`) implements just what `engine/discord.ts` uses: servers, folders, channels, voice
-states, DMs, messages with replies, embeds, reactions and typing. React is installed into a git-ignored cache by the
+Open the file in Chromium. A connected controller works, and so does the keyboard (`?lang=en` for English). The
+preview runs the real UI with `scripts/deckPreview/mockEngine.ts`, a second `DeckEngine` with fake servers, folders,
+channels, voice, DMs, messages with replies, embeds, reactions, typing and notifications. Having two engines also keeps
+the interface honest: a UI feature that needs a new engine method must add it to both. React is installed into a git-ignored cache by the
 script, so the project gets no new dependencies.
 
 Against real Discord:
@@ -155,8 +196,10 @@ Upstream files touched, all one-liners or close:
 | `src/shared/settings.d.ts`     | `gamepadUi?: DeckSettings`                                                |
 | `package.json`, `.gitignore`   | `deck:preview` script and its cache                                       |
 
+Plus `src/renderer/deck/.oxlintrc.json`, a nested lint config that only applies to the gamepad UI.
+
 After merging upstream: `pnpm test` (lint, format, types) and `pnpm deck:preview` for a quick look, then a session
-against real Discord. If something in the UI stops working, check `engine/discord.ts` first.
+against real Discord. If something in the UI stops working, see [When Discord changes something](#when-discord-changes-something).
 
 ## Roadmap
 

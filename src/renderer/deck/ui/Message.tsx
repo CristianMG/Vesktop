@@ -4,70 +4,74 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React } from "@vencord/types/webpack/common";
-
-import { avatarUrl, getDisplayName, getReferencedMessage, Message, renderMarkdown } from "../engine/discord";
+import { engine } from "../engine/engine";
+import { useMessage } from "../engine/hooks";
+import type { DeckMessage } from "../engine/types";
 import { t } from "../i18n";
+import { React } from "../react";
 import { Focusable } from "./Focusable";
 
 export interface MessageProps {
-    message: Message;
-    guildId: string | null;
+    message: DeckMessage;
     grouped: boolean;
     preferred?: boolean;
-    onMenu: (m: Message) => void;
-    onReply: (m: Message) => void;
+    onMenu: (m: DeckMessage) => void;
+    onReply: (m: DeckMessage) => void;
     onImage: (url: string) => void;
 }
 
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?|$)/i;
+const MAX_IMAGE_WIDTH = 420;
 
-function timeLabel(message: Message) {
-    const ts = new Date(message.timestamp as any);
-    const now = new Date();
-    const sameDay = ts.toDateString() === now.toDateString();
+export function timeLabel(timestamp: number, withDate = true) {
+    const ts = new Date(timestamp);
     const time = ts.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return sameDay ? time : `${ts.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+    if (!withDate || ts.toDateString() === new Date().toDateString()) return time;
+    return `${ts.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
 }
 
-function Attachments({ message, onImage }: { message: Message; onImage: (url: string) => void }) {
-    const list = (message.attachments ?? []) as any[];
-    if (!list.length) return null;
+/** Every image a message shows, for "view image" in its menu */
+export function messageImages(m: DeckMessage) {
+    return [
+        ...m.attachments.filter(a => a.kind === "image").map(a => a.url),
+        ...m.embeds.map(e => e.imageFullUrl).filter((u): u is string => !!u)
+    ];
+}
+
+function Attachments({ message, onImage }: { message: DeckMessage; onImage: (url: string) => void }) {
+    if (!message.attachments.length) return null;
     return (
         <div className="vd-attachments">
-            {list.map(a => {
-                const isImage = a.content_type?.startsWith("image/") || IMAGE_RE.test(a.filename);
-                const isVideo = a.content_type?.startsWith("video/");
-                const spoiler = a.filename?.startsWith("SPOILER_");
-                if (isImage) {
-                    const w = Math.min(a.width ?? 400, 420);
+            {message.attachments.map(a => {
+                if (a.kind === "image") {
+                    const w = Math.min(a.width ?? MAX_IMAGE_WIDTH, MAX_IMAGE_WIDTH);
                     const ratio = a.width && a.height ? a.height / a.width : 0.6;
                     return (
                         <img
                             key={a.id}
                             className="vd-attachment-image"
-                            data-spoiler={spoiler ? "" : undefined}
-                            src={`${a.proxy_url}${a.proxy_url.includes("?") ? "&" : "?"}width=${w * 2}&height=${Math.round(w * ratio * 2)}`}
+                            data-spoiler={a.spoiler ? "" : undefined}
+                            // 2x for sharp images on high density screens
+                            src={a.previewUrl(w * 2, w * ratio * 2)}
                             style={{ aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : undefined }}
-                            alt={a.filename}
+                            alt={a.name}
                             loading="lazy"
                             onClick={() => onImage(a.url)}
                         />
                     );
                 }
-                if (isVideo)
+                if (a.kind === "video")
                     return (
                         <video
                             key={a.id}
                             className="vd-attachment-image"
-                            src={a.proxy_url}
+                            src={a.previewUrl(0, 0)}
                             controls
                             preload="metadata"
                         />
                     );
                 return (
                     <div key={a.id} className="vd-file">
-                        📎 <span className="vd-ellipsis">{a.filename}</span>
+                        📎 <span className="vd-ellipsis">{a.name}</span>
                     </div>
                 );
             })}
@@ -75,41 +79,42 @@ function Attachments({ message, onImage }: { message: Message; onImage: (url: st
     );
 }
 
-function Embeds({ message, onImage }: { message: Message; onImage: (url: string) => void }) {
-    const embeds = (message.embeds ?? []) as any[];
-    if (!embeds.length) return null;
+function Embeds({ message, onImage }: { message: DeckMessage; onImage: (url: string) => void }) {
     return (
         <>
-            {embeds.map((e, i) => {
-                const image = e.image?.proxyURL ?? e.thumbnail?.proxyURL;
-                const color = e.color
-                    ? typeof e.color === "string"
-                        ? e.color
-                        : `#${e.color.toString(16).padStart(6, "0")}`
-                    : undefined;
-                if (e.type === "gifv" || (e.type === "image" && image)) {
-                    const src = e.video?.proxyURL ?? image;
-                    return e.video?.proxyURL ? (
-                        <video key={i} className="vd-attachment-image" src={src} autoPlay loop muted playsInline />
-                    ) : (
+            {message.embeds.map((e, i) => {
+                if (e.kind === "video")
+                    return (
+                        <video
+                            key={i}
+                            className="vd-attachment-image"
+                            src={e.videoUrl}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                        />
+                    );
+                if (e.kind === "image")
+                    return (
                         <img
                             key={i}
                             className="vd-attachment-image"
-                            src={src}
+                            src={e.imageUrl}
                             alt=""
-                            onClick={() => onImage(e.image?.url ?? e.thumbnail?.url ?? src)}
+                            onClick={() => onImage(e.imageFullUrl ?? e.imageUrl!)}
                         />
                     );
-                }
-                if (!e.rawTitle && !e.rawDescription && !image) return null;
                 return (
-                    <div key={i} className="vd-embed" style={{ borderColor: color }}>
-                        {e.author?.name && <div className="vd-embed-author">{e.author.name}</div>}
-                        {e.rawTitle && <div className="vd-embed-title">{e.rawTitle}</div>}
-                        {e.rawDescription && (
-                            <div className="vd-embed-desc">{renderMarkdown(e.rawDescription, message.channel_id)}</div>
+                    <div key={i} className="vd-embed" style={{ borderColor: e.color }}>
+                        {e.authorName && <div className="vd-embed-author">{e.authorName}</div>}
+                        {e.title && <div className="vd-embed-title">{e.title}</div>}
+                        {e.description && (
+                            <div className="vd-embed-desc">
+                                {engine.renderMarkdown(e.description, message.channelId)}
+                            </div>
                         )}
-                        {image && <img className="vd-embed-image" src={image} alt="" />}
+                        {e.imageUrl && <img className="vd-embed-image" src={e.imageUrl} alt="" />}
                     </div>
                 );
             })}
@@ -117,58 +122,36 @@ function Embeds({ message, onImage }: { message: Message; onImage: (url: string)
     );
 }
 
-function Reactions({ message }: { message: Message }) {
-    const reactions = (message.reactions ?? []) as any[];
-    if (!reactions.length) return null;
+function Reactions({ message }: { message: DeckMessage }) {
+    if (!message.reactions.length) return null;
     return (
         <div className="vd-reactions">
-            {reactions.map(r => {
-                const key = r.emoji.id ?? r.emoji.name;
-                const src = r.emoji.id
-                    ? `https://cdn.discordapp.com/emojis/${r.emoji.id}.${r.emoji.animated ? "gif" : "webp"}?size=48`
-                    : null;
-                return (
-                    <span key={key} className="vd-reaction" data-me={r.me ? "" : undefined}>
-                        {src ? <img src={src} alt={r.emoji.name} /> : <span>{r.emoji.name}</span>}
-                        <span>{r.count}</span>
-                    </span>
-                );
-            })}
+            {message.reactions.map(r => (
+                <span key={r.key} className="vd-reaction" data-me={r.me ? "" : undefined}>
+                    {r.imageUrl ? <img src={r.imageUrl} alt={r.name} /> : <span>{r.name}</span>}
+                    <span>{r.count}</span>
+                </span>
+            ))}
         </div>
     );
 }
 
-function ReplyPreview({ message, guildId }: { message: Message; guildId: string | null }) {
-    const ref = getReferencedMessage(message);
-    if (!message.messageReference) return null;
+function ReplyPreview({ message }: { message: DeckMessage }) {
+    // resolved lazily: the replied message may load after this one
+    const ref = useMessage(message.channelId, message.replyToId);
+    if (!message.replyToId) return null;
     if (!ref) return <div className="vd-reply-preview">↪ …</div>;
     return (
         <div className="vd-reply-preview">
-            ↪ <img src={avatarUrl(ref.author, 32)} alt="" />
-            <strong>{getDisplayName(ref.author, guildId)}</strong>
+            ↪ <img src={ref.author.avatarUrl(32)} alt="" />
+            <strong>{ref.authorName}</strong>
             <span className="vd-ellipsis">{ref.content || "📎"}</span>
         </div>
     );
 }
 
-// system messages (joins, pins, boosts…) are shown as a compact line
-const SYSTEM_TYPES: Record<number, string> = {
-    7: "👋",
-    8: "🚀",
-    9: "🚀",
-    10: "🚀",
-    11: "🚀",
-    6: "📌",
-    1: "➕",
-    2: "➖",
-    3: "📞",
-    4: "✏️",
-    5: "🖼️"
-};
-
-export const DeckMessage = React.memo(function DeckMessage({
+export const DeckMessageView = React.memo(function DeckMessageView({
     message,
-    guildId,
     grouped,
     preferred,
     onMenu,
@@ -176,12 +159,9 @@ export const DeckMessage = React.memo(function DeckMessage({
     onImage
 }: MessageProps) {
     const { author } = message;
-    const name = getDisplayName(author, guildId);
-    const failed = (message as any).state === "SEND_FAILED";
-    const sending = (message as any).state === "SENDING";
-    const system = SYSTEM_TYPES[message.type as number];
+    const compact = grouped && !message.replyToId;
 
-    if (system) {
+    if (message.systemIcon) {
         return (
             <Focusable
                 as="article"
@@ -190,12 +170,12 @@ export const DeckMessage = React.memo(function DeckMessage({
                 onActivate={() => onMenu(message)}
                 hints={{ A: t("actions") }}
             >
-                <span>{system}</span>
+                <span>{message.systemIcon}</span>
                 <span>
-                    <strong>{name}</strong>{" "}
-                    {message.content ? renderMarkdown(message.content, message.channel_id, message.id) : null}
+                    <strong>{message.authorName}</strong>{" "}
+                    {message.content ? engine.renderMarkdown(message.content, message.channelId, message.id) : null}
                 </span>
-                <time>{timeLabel(message)}</time>
+                <time>{timeLabel(message.timestamp)}</time>
             </Focusable>
         );
     }
@@ -205,50 +185,39 @@ export const DeckMessage = React.memo(function DeckMessage({
             as="article"
             className="vd-message"
             preferred={preferred}
-            data-grouped={grouped && !message.messageReference ? "" : undefined}
-            data-sending={sending ? "" : undefined}
-            data-failed={failed ? "" : undefined}
-            data-mentioned={(message as any).mentioned ? "" : undefined}
-            data-message-id={message.id}
+            data-grouped={compact ? "" : undefined}
+            data-sending={message.state === "sending" ? "" : undefined}
+            data-failed={message.state === "failed" ? "" : undefined}
+            data-mentioned={message.mentionsMe ? "" : undefined}
             onActivate={() => onMenu(message)}
             actions={{ Y: () => onReply(message) }}
             hints={{ A: t("actions"), Y: t("reply") }}
         >
-            <ReplyPreview message={message} guildId={guildId} />
+            <ReplyPreview message={message} />
             <div className="vd-message-row">
-                {grouped && !message.messageReference ? (
-                    <time className="vd-message-gutter">
-                        {new Date(message.timestamp as any).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                        })}
-                    </time>
+                {compact ? (
+                    <time className="vd-message-gutter">{timeLabel(message.timestamp, false)}</time>
                 ) : (
-                    <img className="vd-message-avatar" src={avatarUrl(author, 80)} alt="" />
+                    <img className="vd-message-avatar" src={author.avatarUrl(80)} alt="" />
                 )}
                 <div className="vd-message-body">
-                    {!(grouped && !message.messageReference) && (
+                    {!compact && (
                         <header>
-                            <strong className="vd-message-author">{name}</strong>
+                            <strong className="vd-message-author">{message.authorName}</strong>
                             {author.bot && <span className="vd-bot-tag">BOT</span>}
-                            <time>{timeLabel(message)}</time>
+                            <time>{timeLabel(message.timestamp)}</time>
                         </header>
                     )}
                     {message.content && (
                         <div className="vd-message-content">
-                            {renderMarkdown(message.content, message.channel_id, message.id)}
+                            {engine.renderMarkdown(message.content, message.channelId, message.id)}
                         </div>
                     )}
-                    {(message as any).editedTimestamp && <span className="vd-edited">(edited)</span>}
+                    {message.edited && <span className="vd-edited">({t("edited")})</span>}
                     <Attachments message={message} onImage={onImage} />
                     <Embeds message={message} onImage={onImage} />
-                    {(message as any).stickerItems?.map((s: any) => (
-                        <img
-                            key={s.id}
-                            className="vd-sticker"
-                            src={`https://media.discordapp.net/stickers/${s.id}.webp?size=160`}
-                            alt={s.name}
-                        />
+                    {message.stickers.map(s => (
+                        <img key={s.id} className="vd-sticker" src={s.url} alt={s.name} />
                     ))}
                     <Reactions message={message} />
                 </div>

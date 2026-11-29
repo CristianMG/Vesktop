@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useEffect, useState } from "@vencord/types/webpack/common";
-
 import { t } from "../i18n";
 import { Gamepad } from "../input/gamepad";
+import { useEffect, useState } from "../react";
 import { ui } from "../state";
 
 /**

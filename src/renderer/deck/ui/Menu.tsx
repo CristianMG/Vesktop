@@ -6,16 +6,16 @@
 
 import type { DeckSettings } from "shared/deck";
 
-import { leaveVoice, openDiscordSettings, toggleDeaf, toggleMute } from "../engine/discord";
+import { engine } from "../engine/engine";
+import { useSelfVoice } from "../engine/hooks";
 import { StringKey, t } from "../i18n";
 import { deckSettingsStore, setDeckSetting, ui } from "../state";
 import { Focusable } from "./Focusable";
 import { HangUpIcon, HeadsetIcon, MicIcon } from "./icons";
 import { Layer } from "./Layer";
-import { useVoiceStatus } from "./VoicePanel";
 
 export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
-    const { channelId, muted, deafened } = useVoiceStatus();
+    const { channelId, muted, deafened } = useSelfVoice();
     const env = ui.use(s => s.env);
 
     return (
@@ -28,17 +28,17 @@ export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSetti
         >
             <h2>{t("menu")}</h2>
             <div className="vd-menu-list">
-                <Focusable className="vd-menu-item" onActivate={toggleMute} preferred>
+                <Focusable className="vd-menu-item" onActivate={() => engine.toggleMute()} preferred>
                     <MicIcon off={muted} /> {muted ? t("unmute") : t("mute")}
                 </Focusable>
-                <Focusable className="vd-menu-item" onActivate={toggleDeaf}>
+                <Focusable className="vd-menu-item" onActivate={() => engine.toggleDeafen()}>
                     <HeadsetIcon off={deafened} /> {deafened ? t("undeafen") : t("deafen")}
                 </Focusable>
                 {channelId && (
                     <Focusable
                         className="vd-menu-item vd-danger"
                         onActivate={() => {
-                            leaveVoice();
+                            engine.leaveVoice();
                             onClose();
                         }}
                     >
@@ -54,7 +54,7 @@ export function MainMenu({ onClose, onSettings }: { onClose: () => void; onSetti
                     onActivate={() => {
                         onClose();
                         ui.set({ active: false });
-                        openDiscordSettings();
+                        engine.openServiceSettings();
                     }}
                 >
                     🛠 {t("discordSettings")}

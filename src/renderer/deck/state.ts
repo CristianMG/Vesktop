@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React } from "@vencord/types/webpack/common";
 import type { DeckEnvironment, DeckSettings } from "shared/deck";
 
-import { Settings } from "../settings";
-import type { DeckButton, ControllerFamily } from "./input/gamepad";
+import type { ControllerFamily, DeckButton } from "./input/gamepad";
+import { platform } from "./platform/platform";
+import { React } from "./react";
 
 /** Minimal observable store usable from React and plain code */
 export function createStore<T extends object>(initial: T) {
@@ -42,15 +42,16 @@ export const DefaultDeckSettings: Required<DeckSettings> = {
 };
 
 export function getDeckSettings(): Required<DeckSettings> {
-    return { ...DefaultDeckSettings, ...Settings.store.gamepadUi };
+    return { ...DefaultDeckSettings, ...platform.loadSettings() };
 }
 
 export function setDeckSetting<K extends keyof DeckSettings>(key: K, value: DeckSettings[K]) {
-    Settings.store.gamepadUi = { ...Settings.store.gamepadUi, [key]: value };
+    platform.saveSettings({ ...platform.loadSettings(), [key]: value });
     deckSettingsStore.set(getDeckSettings());
 }
 
-export const deckSettingsStore = createStore(getDeckSettings());
+/** Filled from the platform at boot */
+export const deckSettingsStore = createStore<Required<DeckSettings>>({ ...DefaultDeckSettings });
 
 export type Hints = Partial<Record<DeckButton, string>>;
 

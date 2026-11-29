@@ -43,7 +43,7 @@ html:not(.vd-active) #vd-root {
 }
 
 /* Discord keeps running underneath, invisible but fully laid out (its virtualized lists and acks depend on it) */
-html.vd-active #app-mount {
+html.vd-active [data-vd-classic] {
     visibility: hidden !important;
 }
 
@@ -61,7 +61,7 @@ html.vd-active.vd-foreign #vd-root {
 }
 
 /* Gamepad focus on Discord's own UI (classic mode, dialogs) */
-html.vd-gamemode:not(.vd-active) #app-mount :focus-visible,
+html.vd-gamemode:not(.vd-active) [data-vd-classic] :focus-visible,
 html.vd-foreign [data-vd-foreign] :focus-visible {
     outline: 3px solid #fff !important;
     outline-offset: 2px;

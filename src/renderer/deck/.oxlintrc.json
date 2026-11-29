@@ -1,0 +1,37 @@
+{
+    "$schema": "../../../node_modules/oxlint/configuration_schema.json",
+    "extends": ["../../../.oxlintrc.json"],
+    "overrides": [
+        {
+            "files": ["**/*.{ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@vencord/|\\.\\./(settings|logger)$|/engine/discord(/|$)|^\\./discord(/|$)",
+                                "message": "Gamepad UI boundary: only engine/discord, platform/vesktop and react.ts may use Discord, Vencord or Vesktop. Go through engine/engine.ts, engine/hooks.ts or platform/platform.ts (see docs/gamepad-ui.md)."
+                            }
+                        ]
+                    }
+                ],
+                "no-restricted-globals": [
+                    "error",
+                    { "name": "Vencord", "message": "Gamepad UI boundary: use the engine (engine/engine.ts)." },
+                    {
+                        "name": "VesktopNative",
+                        "message": "Gamepad UI boundary: use the platform (platform/platform.ts)."
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["engine/discord/**", "platform/vesktop.ts", "react.ts", "index.ts"],
+            "rules": {
+                "no-restricted-imports": "off",
+                "no-restricted-globals": "off"
+            }
+        }
+    ]
+}

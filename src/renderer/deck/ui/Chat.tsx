@@ -4,31 +4,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, useEffect, useLayoutEffect, useRef, useState, useStateFromStores } from "@vencord/types/webpack/common";
-
-import {
-    Channel,
-    ChannelTypes,
-    ensureMessages,
-    getChannelMessageState,
-    getChannelName,
-    getMessages,
-    getTypingUsers,
-    getDisplayName,
-    hasChat,
-    loadOlderMessages,
-    Message,
-    Stores,
-    toggleReaction
-} from "../engine/discord";
+import { engine } from "../engine/engine";
+import { useChannel, useMessageListState, useMessages, useSelectedChannelId, useTypingUsers } from "../engine/hooks";
+import type { DeckChannel, DeckMessage } from "../engine/types";
 import { t } from "../i18n";
 import { focusElement, forgetZone } from "../input/focus";
+import { React, useEffect, useLayoutEffect, useRef, useState } from "../react";
 import { ui } from "../state";
 import { Composer, ComposerHandle } from "./Composer";
 import { Focusable, useDeckActions } from "./Focusable";
 import { ChannelIcon } from "./icons";
 import { Layer } from "./Layer";
-import { DeckMessage } from "./Message";
+import { DeckMessageView, messageImages } from "./Message";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👀"];
 const GROUP_WINDOW = 7 * 60 * 1000;
@@ -36,14 +23,11 @@ const GROUP_WINDOW = 7 * 60 * 1000;
 export interface ChatHandle {
     focusComposer: (openKeyboard: boolean) => void;
     scrollPage: (dir: 1 | -1) => void;
-    scrollBy: (px: number) => void;
 }
 
-function shouldGroup(prev: Message | undefined, cur: Message) {
-    if (!prev) return false;
-    if (prev.author.id !== cur.author.id) return false;
-    if ((cur.type as number) !== 0 && (cur.type as number) !== 19) return false;
-    return new Date(cur.timestamp as any).getTime() - new Date(prev.timestamp as any).getTime() < GROUP_WINDOW;
+function shouldGroup(prev: DeckMessage | undefined, cur: DeckMessage) {
+    if (!prev || prev.systemIcon || cur.systemIcon) return false;
+    return prev.author.id === cur.author.id && cur.timestamp - prev.timestamp < GROUP_WINDOW;
 }
 
 function MessageMenu({
@@ -52,15 +36,12 @@ function MessageMenu({
     onReply,
     onImage
 }: {
-    message: Message;
+    message: DeckMessage;
     onClose: () => void;
     onReply: () => void;
     onImage: (url: string) => void;
 }) {
-    const images = [
-        ...((message.attachments ?? []) as any[]).filter(a => a.content_type?.startsWith("image/")).map(a => a.url),
-        ...((message.embeds ?? []) as any[]).map(e => e.image?.url ?? e.thumbnail?.url).filter(Boolean)
-    ];
+    const images = messageImages(message);
 
     return (
         <Layer onClose={onClose} variant="center" className="vd-message-menu" label={t("actions")}>
@@ -71,9 +52,9 @@ function MessageMenu({
                         key={emoji}
                         className="vd-reaction-choice"
                         preferred={i === 0}
-                        data-me={message.reactions?.some(r => r.emoji.name === emoji && r.me) ? "" : undefined}
+                        data-me={message.reactions.some(r => r.key === emoji && r.me) ? "" : undefined}
                         onActivate={() => {
-                            toggleReaction(message, emoji);
+                            engine.toggleReaction(message.channelId, message.id, emoji);
                             onClose();
                         }}
                         hints={{ A: t("react") }}
@@ -118,13 +99,8 @@ function ImageViewer({ url, onClose }: { url: string; onClose: () => void }) {
     );
 }
 
-function TypingIndicator({ channelId, guildId }: { channelId: string; guildId: string | null }) {
-    const users = useStateFromStores(
-        [Stores.TypingStore],
-        () => getTypingUsers(channelId),
-        [channelId],
-        (a, b) => a.length === b.length && a.every((u, i) => u.id === b[i].id)
-    );
+function TypingIndicator({ channelId }: { channelId: string }) {
+    const users = useTypingUsers(channelId);
     if (!users.length) return <div className="vd-typing" />;
     return (
         <div className="vd-typing" data-active="">
@@ -133,16 +109,16 @@ function TypingIndicator({ channelId, guildId }: { channelId: string; guildId: s
                 <i />
                 <i />
             </span>
-            {users.length > 3 ? t("typingMany") : t("typing", users.map(u => getDisplayName(u, guildId)).join(", "))}
+            {users.length > 3 ? t("typingMany") : t("typing", users.map(u => u.name).join(", "))}
         </div>
     );
 }
 
-function Unsupported({ channel }: { channel: Channel }) {
+function Unsupported({ channel }: { channel: DeckChannel }) {
     return (
         <div className="vd-chat-empty">
-            <ChannelIcon channel={channel} />
-            <h2>{getChannelName(channel)}</h2>
+            <ChannelIcon kind={channel.kind} />
+            <h2>{channel.name}</h2>
             <p>{t("unsupportedChannel")}</p>
             <Focusable className="vd-button" onActivate={() => ui.set({ active: false })} preferred>
                 {t("openInClassic")}
@@ -152,14 +128,8 @@ function Unsupported({ channel }: { channel: Channel }) {
 }
 
 export function Chat({ handle }: { handle: React.MutableRefObject<ChatHandle | null> }) {
-    const channelId = useStateFromStores([Stores.SelectedChannelStore], () =>
-        Stores.SelectedChannelStore.getChannelId()
-    );
-    const channel = useStateFromStores(
-        [Stores.ChannelStore],
-        () => (channelId ? Stores.ChannelStore.getChannel(channelId) : null),
-        [channelId]
-    );
+    const channelId = useSelectedChannelId();
+    const channel = useChannel(channelId);
 
     if (!channel) {
         return (
@@ -171,7 +141,7 @@ export function Chat({ handle }: { handle: React.MutableRefObject<ChatHandle | n
         );
     }
 
-    if (!hasChat(channel)) {
+    if (!channel.hasChat) {
         return (
             <main className="vd-chat" data-vd-zone="messages">
                 <Unsupported channel={channel} />
@@ -182,26 +152,23 @@ export function Chat({ handle }: { handle: React.MutableRefObject<ChatHandle | n
     return <ChannelChat key={channel.id} channel={channel} handle={handle} />;
 }
 
-function ChannelChat({ channel, handle }: { channel: Channel; handle: React.MutableRefObject<ChatHandle | null> }) {
-    const messages = useStateFromStores([Stores.MessageStore], () => getMessages(channel.id), [channel.id]);
-    const state = useStateFromStores(
-        [Stores.MessageStore],
-        () => getChannelMessageState(channel.id),
-        [channel.id],
-        (a, b) => a.ready === b.ready && a.hasMoreBefore === b.hasMoreBefore && a.loadingMore === b.loadingMore
-    );
-    const [replyTo, setReplyTo] = useState<Message | null>(null);
-    const [menuFor, setMenuFor] = useState<Message | null>(null);
+function ChannelChat({ channel, handle }: { channel: DeckChannel; handle: React.MutableRefObject<ChatHandle | null> }) {
+    const messages = useMessages(channel.id);
+    const state = useMessageListState(channel.id);
+    const [replyTo, setReplyTo] = useState<DeckMessage | null>(null);
+    const [menuFor, setMenuFor] = useState<DeckMessage | null>(null);
     const [image, setImage] = useState<string | null>(null);
 
     const scrollRef = useRef<HTMLDivElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const zoneRef = useRef<HTMLDivElement>(null);
     const composer = useRef<ComposerHandle | null>(null);
     const stickToBottom = useRef(true);
     const prevFirstId = useRef<string | undefined>(undefined);
     const prevHeight = useRef(0);
 
     useEffect(() => {
-        ensureMessages(channel.id);
+        engine.ensureMessages(channel.id);
         // entering the chat of a newly opened channel starts at the latest message
         forgetZone("messages");
     }, [channel.id]);
@@ -221,7 +188,6 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
     }, [messages]);
 
     // images, embeds and fonts load after the first layout: stay glued to the bottom while they do
-    const contentRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = scrollRef.current;
         const content = contentRef.current;
@@ -238,31 +204,25 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
         const el = scrollRef.current!;
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         prevHeight.current = el.scrollHeight;
-        if (el.scrollTop < 200 && state.hasMoreBefore) loadOlderMessages(channel.id);
+        if (el.scrollTop < 200 && state.hasMoreBefore) engine.loadOlderMessages(channel.id);
     };
 
     useLayoutEffect(() => {
         handle.current = {
             focusComposer: open => composer.current?.focus(open),
             scrollPage: dir =>
-                scrollRef.current?.scrollBy({ top: dir * scrollRef.current.clientHeight * 0.85, behavior: "smooth" }),
-            scrollBy: px => scrollRef.current?.scrollBy({ top: px })
+                scrollRef.current?.scrollBy({ top: dir * scrollRef.current.clientHeight * 0.85, behavior: "smooth" })
         };
     });
 
-    const guildId = channel.guild_id ?? null;
-    const reply = (m: Message) => {
+    const reply = (m: DeckMessage) => {
         setReplyTo(m);
         setMenuFor(null);
         composer.current?.focus(true);
     };
 
-    // When the focused message scrolled away with the stick, D-pad continues from what is on screen
-    const zoneRef = useRef<HTMLDivElement>(null);
-    useDeckActions(zoneRef, {
-        UP: () => resyncFocus(),
-        DOWN: () => resyncFocus()
-    });
+    // When the focused message scrolled away with the stick, the D-pad continues from what is on screen
+    useDeckActions(zoneRef, { UP: resyncFocus, DOWN: resyncFocus });
 
     function resyncFocus() {
         const el = scrollRef.current;
@@ -271,24 +231,24 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
         const box = el.getBoundingClientRect();
         const r = active.getBoundingClientRect();
         if (r.bottom > box.top && r.top < box.bottom) return false; // visible: normal navigation
-        const items = [...el.querySelectorAll<HTMLElement>("[data-vd-focus]")];
-        const visible = items.filter(i => {
+        const visible = [...el.querySelectorAll<HTMLElement>("[data-vd-focus]")].filter(i => {
             const ir = i.getBoundingClientRect();
             return ir.bottom > box.top + 20 && ir.top < box.bottom - 20;
         });
-        const target = visible[Math.floor(visible.length / 2)] ?? visible[0];
+        const target = visible[Math.floor(visible.length / 2)];
         if (!target) return false;
         focusElement(target, { scroll: "none" });
         return true;
     }
 
     const lastIndex = messages.length - 1;
+    const isDM = channel.kind === "dm" || channel.kind === "group";
 
     return (
         <main className="vd-chat">
             <header className="vd-chat-header">
-                <ChannelIcon channel={channel} />
-                <h2 className="vd-ellipsis">{getChannelName(channel)}</h2>
+                <ChannelIcon kind={channel.kind} />
+                <h2 className="vd-ellipsis">{channel.name}</h2>
                 {channel.topic && <span className="vd-chat-topic vd-ellipsis">{channel.topic}</span>}
             </header>
 
@@ -304,19 +264,15 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
                         {state.hasMoreBefore ? (
                             <Focusable
                                 className="vd-load-older"
-                                onFocus={() => loadOlderMessages(channel.id)}
-                                onActivate={() => loadOlderMessages(channel.id)}
+                                onFocus={() => engine.loadOlderMessages(channel.id)}
+                                onActivate={() => engine.loadOlderMessages(channel.id)}
                             >
                                 {state.loadingMore ? t("loadingMessages") : t("loadOlder")}
                             </Focusable>
                         ) : state.ready ? (
                             <div className="vd-channel-start">
-                                <ChannelIcon channel={channel} />
-                                <h2>
-                                    {channel.type === ChannelTypes.DM
-                                        ? getChannelName(channel)
-                                        : t("beginning", getChannelName(channel))}
-                                </h2>
+                                <ChannelIcon kind={channel.kind} />
+                                <h2>{isDM ? channel.name : t("beginning", channel.name)}</h2>
                             </div>
                         ) : null}
 
@@ -325,10 +281,9 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
                         )}
 
                         {messages.map((m, i) => (
-                            <DeckMessage
+                            <DeckMessageView
                                 key={m.id}
                                 message={m}
-                                guildId={guildId}
                                 preferred={i === lastIndex}
                                 grouped={shouldGroup(messages[i - 1], m)}
                                 onMenu={setMenuFor}
@@ -338,7 +293,7 @@ function ChannelChat({ channel, handle }: { channel: Channel; handle: React.Muta
                         ))}
                     </div>
                 </div>
-                <TypingIndicator channelId={channel.id} guildId={guildId} />
+                <TypingIndicator channelId={channel.id} />
             </div>
 
             <Composer channel={channel} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} handle={composer} />

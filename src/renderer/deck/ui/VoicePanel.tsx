@@ -4,61 +4,32 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useStateFromStores } from "@vencord/types/webpack/common";
-
-import {
-    avatarUrl,
-    getVoiceChannelId,
-    getVoiceParticipants,
-    isSelfDeaf,
-    isSelfMute,
-    isSpeaking,
-    leaveVoice,
-    openChannel,
-    SpeakingStore,
-    Stores,
-    toggleDeaf,
-    toggleMute,
-    User
-} from "../engine/discord";
+import { engine } from "../engine/engine";
+import { useChannel, useGuild, useSelfVoice, useSpeaking, useVoiceParticipants } from "../engine/hooks";
+import type { DeckUser } from "../engine/types";
 import { t } from "../i18n";
 import { Focusable } from "./Focusable";
 import { HangUpIcon, HeadsetIcon, MicIcon } from "./icons";
 
-function Speaker({ user }: { user: User }) {
-    const speaking = useStateFromStores([SpeakingStore], () => isSpeaking(user.id), [user.id]);
+function Speaker({ user }: { user: DeckUser }) {
+    const speaking = useSpeaking(user.id);
     return (
         <img
             className="vd-voice-face"
             data-speaking={speaking ? "" : undefined}
-            src={avatarUrl(user, 40)}
-            alt={user.username}
+            src={user.avatarUrl(40)}
+            alt={user.name}
         />
     );
 }
 
-export function useVoiceStatus() {
-    const channelId = useStateFromStores([Stores.SelectedChannelStore], getVoiceChannelId);
-    const muted = useStateFromStores([Stores.MediaEngineStore], isSelfMute);
-    const deafened = useStateFromStores([Stores.MediaEngineStore], isSelfDeaf);
-    return { channelId, muted, deafened };
-}
-
 export function VoicePanel() {
-    const { channelId, muted, deafened } = useVoiceStatus();
-    const channel = useStateFromStores(
-        [Stores.ChannelStore],
-        () => (channelId ? Stores.ChannelStore.getChannel(channelId) : null),
-        [channelId]
-    );
-    const participants = useStateFromStores(
-        [Stores.VoiceStateStore],
-        () => (channelId ? getVoiceParticipants(channelId) : []),
-        [channelId]
-    );
+    const { channelId, muted, deafened } = useSelfVoice();
+    const channel = useChannel(channelId);
+    const guild = useGuild(channel?.guildId ?? null);
+    const participants = useVoiceParticipants(channelId);
 
     if (!channelId || !channel) return null;
-    const guild = channel.guild_id ? Stores.GuildStore.getGuild(channel.guild_id) : null;
 
     return (
         <section className="vd-voice-panel" data-vd-zone="voice">
@@ -69,8 +40,8 @@ export function VoicePanel() {
                     {guild && <> · {guild.name}</>}
                 </span>
                 <div className="vd-voice-faces">
-                    {participants.slice(0, 8).map(u => (
-                        <Speaker key={u.id} user={u} />
+                    {participants.slice(0, 8).map(p => (
+                        <Speaker key={p.user.id} user={p.user} />
                     ))}
                     {participants.length > 8 && <span className="vd-count">+{participants.length - 8}</span>}
                 </div>
@@ -80,7 +51,7 @@ export function VoicePanel() {
                     className="vd-icon-button"
                     data-active={muted ? "" : undefined}
                     aria-label={muted ? t("unmute") : t("mute")}
-                    onActivate={toggleMute}
+                    onActivate={() => engine.toggleMute()}
                     hints={{ A: muted ? t("unmute") : t("mute") }}
                 >
                     <MicIcon off={muted} />
@@ -89,7 +60,7 @@ export function VoicePanel() {
                     className="vd-icon-button"
                     data-active={deafened ? "" : undefined}
                     aria-label={deafened ? t("undeafen") : t("deafen")}
-                    onActivate={toggleDeaf}
+                    onActivate={() => engine.toggleDeafen()}
                     hints={{ A: deafened ? t("undeafen") : t("deafen") }}
                 >
                     <HeadsetIcon off={deafened} />
@@ -97,9 +68,9 @@ export function VoicePanel() {
                 <Focusable
                     className="vd-icon-button vd-danger"
                     aria-label={t("disconnect")}
-                    onActivate={leaveVoice}
+                    onActivate={() => engine.leaveVoice()}
                     hints={{ A: t("disconnect"), Y: t("textChannel") }}
-                    actions={{ Y: () => openChannel(channelId) }}
+                    actions={{ Y: () => engine.openChannel(channelId) }}
                 >
                     <HangUpIcon />
                 </Focusable>
